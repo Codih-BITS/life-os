@@ -1,0 +1,108 @@
+// What the phone and the Gmail script send in. Their token can add data but never read any.
+import { toDay } from '../public/shared/dates.js';
+import { ingestUser } from './auth.js';
+import { bad, body, HttpError, json, limit, str } from './http.js';
+import { parseBalance, parseDeadlineEmail, parsePayment } from './parse.js';
+import { askAbout } from './reminders.js';
+
+const MOST_A_DAY = 500;
+const mailLink = (v) => (typeof v === 'string' && v.startsWith('https://mail.google.com/') ? v.slice(0, 500) : null);
+
+export async function ingest(request, env, url, ctx) {
+  const token = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1];
+  const user = await ingestUser(env, token?.trim());
+  if (!user) throw new HttpError(401, 'Wrong token.');
+  await limit(env, 'ingest:' + user.id);
+  if (request.method !== 'POST') throw new HttpError(405, 'Use POST.');
+  if (url.pathname === '/ingest/payment') {
+    const result = await ingestPayment(request, env.DB, user);
+    if (result.id) ctx.waitUntil(askAbout(env, user.id, result.id));
+    return json(result);
+  }
+  if (url.pathname === '/ingest/gmail') return ingestGmail(request, env.DB, user.id);
+  throw new HttpError(404, 'Not found.');
+}
+
+/** Returns what the message was, with the id of the payment if it was one. */
+async function ingestPayment(request, db, { id: uid, weekly_limit: weeklyLimit }) {
+  const raw = (await request.text()).trim().slice(0, 2000);
+  if (!raw) bad('Empty message.');
+  const now = new Date();
+  const at = now.toISOString();
+  // A phone sends a few dozen a day. A runaway macro must not use up what the free plan allows everyone.
+  const { n } = await db.prepare('SELECT COUNT(*) n FROM captures WHERE user_id = ? AND created_at > ?').bind(uid, new Date(now - 864e5).toISOString()).first();
+  if (n >= MOST_A_DAY) throw new HttpError(429, 'Too many messages in one day.');
+  const log = (status, txId = null) =>
+    db.prepare('INSERT INTO captures (raw, status, tx_id, created_at, user_id) VALUES (?, ?, ?, ?, ?)').bind(raw, status, txId, at, uid).run();
+  // Forwarded messages are only useful for a short while, so they are not kept.
+  await db.prepare('DELETE FROM captures WHERE user_id = ? AND created_at < ?').bind(uid, new Date(now - 30 * 864e5).toISOString()).run();
+
+  // Anything without an amount of money may be a private chat or alert: note that it came, never its text.
+  // Our own question about a payment also mentions money, and reading it back would go round in circles.
+  if (!/₹|\brs\.?\s*\d|\binr\b/i.test(raw) || /What was ₹[\d,.]+ for\?/.test(raw)) {
+    await db.prepare("INSERT INTO captures (raw, status, created_at, user_id) VALUES ('', 'ignored', ?, ?)").bind(at, uid).run();
+    return { status: 'ignored' };
+  }
+
+  // Android re-posts a notification when it updates, so an identical text within a minute is a repeat.
+  const repeat = await db.prepare("SELECT 1 FROM captures WHERE user_id = ? AND raw = ? AND created_at > ? AND status <> 'repeat'")
+    .bind(uid, raw, new Date(now - 60000).toISOString()).first();
+  if (repeat) { await log('repeat'); return { status: 'repeat' }; }
+
+  const balance = parseBalance(raw);
+  if (balance !== null) return ingestBalance(db, uid, balance, now, log, weeklyLimit);
+
+  const p = parsePayment(raw);
+  if (!p) { await log('unread'); return { status: 'unread' }; }
+
+  // A balance notice for this same payment may have come first: fill in its details instead of counting it twice.
+  const guess = p.direction === 'out' && await db.prepare(`UPDATE transactions SET payee = ?, ref = ?, source = 'phone' WHERE id =
+    (SELECT id FROM transactions WHERE user_id = ? AND source = 'balance' AND amount = ? AND at > ? ORDER BY at DESC LIMIT 1) RETURNING id`)
+    .bind(p.payee, p.ref, uid, p.amount, new Date(now - 180000).toISOString()).first();
+  if (guess) { await log('payment', guess.id); return { status: 'payment', id: guess.id, ...p }; }
+
+  const r = await db.prepare(`INSERT INTO transactions (amount, direction, payee, day, at, source, ref, user_id)
+    VALUES (?, ?, ?, ?, ?, 'phone', ?, ?) ON CONFLICT (user_id, ref) DO NOTHING`).bind(p.amount, p.direction, p.payee, toDay(now), at, p.ref, uid).run();
+  if (!r.meta.changes) { await log('repeat'); return { status: 'repeat' }; }
+  await log('payment', r.meta.last_row_id);
+  return { status: 'payment', id: r.meta.last_row_id, ...p };
+}
+
+/** Works out what was spent from the drop since the last "left this week" notice. */
+async function ingestBalance(db, uid, balance, now, log, weeklyLimit) {
+  const last = await db.prepare("SELECT raw, created_at FROM captures WHERE user_id = ? AND raw LIKE '%left this week%' ORDER BY id DESC LIMIT 1").bind(uid).first();
+  let spent = 0; // the very first notice is only a starting point
+  if (last) {
+    const before = parseBalance(last.raw);
+    const newWeek = balance > before || now - new Date(last.created_at) > 7 * 864e5;
+    // After the weekly reset, the first payment is the gap below the limit, if the person has told us their limit.
+    const from = newWeek ? weeklyLimit : before;
+    const { counted } = await db.prepare("SELECT COALESCE(SUM(amount), 0) counted FROM transactions WHERE user_id = ? AND source = 'phone' AND direction = 'out' AND at > ?")
+      .bind(uid, last.created_at).first();
+    if (from) spent = from - balance - counted;
+  }
+  if (spent <= 0) { await log('balance'); return { status: 'balance' }; }
+  const r = await db.prepare("INSERT INTO transactions (amount, direction, day, at, source, user_id) VALUES (?, 'out', ?, ?, 'balance', ?)")
+    .bind(spent, toDay(now), now.toISOString(), uid).run();
+  await log('payment', r.meta.last_row_id);
+  return { status: 'payment', id: r.meta.last_row_id, amount: spent, direction: 'out' };
+}
+
+async function ingestGmail(request, db, uid) {
+  const { messages } = await body(request);
+  if (!Array.isArray(messages) || messages.length > 20) bad('Send up to 20 messages.');
+  const now = new Date().toISOString();
+  const inserts = [];
+  for (const m of messages) {
+    const id = str(m?.id, 100), sent = new Date(m?.date);
+    if (!id || isNaN(sent)) continue;
+    const subject = str(m.subject, 200) || '(no subject)';
+    const d = parseDeadlineEmail({ subject, text: str(m.text, 5000), day: toDay(sent) });
+    if (!d) continue;
+    inserts.push(db.prepare(`INSERT OR IGNORE INTO suggestions (gmail_id, title, sender, excerpt, link, due_day, due_time, created_at, user_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, subject.replace(/^(?:(?:re|fwd?):\s*)+/i, ''), str(m.from, 120), d.excerpt, mailLink(m.link), d.day, d.time, now, uid));
+  }
+  const results = inserts.length ? await db.batch(inserts) : [];
+  return json({ added: results.reduce((n, r) => n + r.meta.changes, 0) });
+}

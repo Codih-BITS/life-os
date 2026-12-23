@@ -1,0 +1,38 @@
+// LIFE OS: finds deadlines in your Gmail and sends them to your dashboard for review.
+// Only the subject, sender, and the lines that mention a deadline leave Gmail.
+const URL = '__ORIGIN__/ingest/gmail';
+const TOKEN = '__TOKEN__';
+const WORDS = 'deadline "due date" "due on" "due by" "last date" "last day" submission submit registration register apply closes closing "on or before" "latest by" expires';
+const CUE = /deadline|\bdue\b|last da(te|y)|submi(t|ssion)|regist(er|ration)|\bapply\b|clos(es?|ing)|on or before|no later than|latest by|expires?/i;
+
+// Run this once. It checks the last 14 days, then repeats every hour.
+function start() {
+  ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('sync').timeBased().everyHours(1).create();
+  scan(14);
+}
+
+function sync() { scan(2); }
+
+function scan(days) {
+  const since = Date.now() - days * 864e5;
+  const threads = GmailApp.search('newer_than:' + days + 'd -in:sent -category:promotions {' + WORDS + '}', 0, 100);
+  const messages = [];
+  threads.forEach((thread) => thread.getMessages().forEach((m) => {
+    if (m.getDate().getTime() < since) return;
+    const lines = m.getPlainBody().split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    const keep = lines.filter((l, i) => CUE.test(l) || (i > 0 && CUE.test(lines[i - 1])));
+    if (!keep.length && !CUE.test(m.getSubject())) return;
+    messages.push({
+      id: m.getId(), subject: m.getSubject(), from: m.getFrom(), date: m.getDate().toISOString(),
+      text: keep.join('\n').slice(0, 5000), link: thread.getPermalink(),
+    });
+  }));
+  for (let i = 0; i < messages.length; i += 20) {
+    UrlFetchApp.fetch(URL, {
+      method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + TOKEN },
+      payload: JSON.stringify({ messages: messages.slice(i, i + 20) }),
+    });
+  }
+  console.log('Checked ' + messages.length + ' emails.');
+}

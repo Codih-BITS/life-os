@@ -1,0 +1,22 @@
+{
+  "name": "life-os",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare": "node scripts/dev-vars.mjs",
+    "dev": "wrangler d1 migrations apply life-os --local && wrangler dev --local --port 8787",
+    "test": "node --test test/*.test.js",
+    "test:accounts": "node test/accounts.mjs",
+    "test:reminders": "node test/reminders.mjs",
+    "test:features": "node test/features.mjs",
+    "test:looks": "node test/looks.mjs",
+    "setup": "node scripts/setup.mjs",
+    "test:all": "node scripts/release.mjs --only-test",
+    "deploy": "node scripts/release.mjs"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1",
+    "playwright-core": "^1.66.1",
+    "wrangler": "^4.177.0"
+  }
+}

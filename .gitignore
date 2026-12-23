@@ -1,0 +1,5 @@
+node_modules/
+.wrangler/
+.dev.vars
+life-os-password.txt
+backups/

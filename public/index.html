@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>LIFE OS</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <meta name="description" content="Deadlines, to-dos, spending, saved links and decisions in one private place.">
+  <meta name="theme-color" content="#eef1f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c101d" media="(prefers-color-scheme: dark)">
+  <link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="modulepreload" href="/lib/dom.js">
+  <link rel="modulepreload" href="/lib/icons.js">
+  <link rel="modulepreload" href="/lib/tiles.js">
+  <link rel="modulepreload" href="/lib/logo.js">
+  <link rel="modulepreload" href="/lib/sky.js">
+  <link rel="modulepreload" href="/lib/dialog.js">
+  <link rel="modulepreload" href="/shared/format.js">
+  <link rel="modulepreload" href="/lib/store.js">
+  <link rel="modulepreload" href="/lib/look.js">
+  <link rel="modulepreload" href="/lib/device.js">
+  <link rel="modulepreload" href="/lib/quick.js">
+  <link rel="modulepreload" href="/shared/dates.js">
+  <link rel="modulepreload" href="/shared/categories.js">
+  <link rel="modulepreload" href="/shared/calibration.js">
+  <link rel="modulepreload" href="/shared/week.js">
+  <link rel="modulepreload" href="/shared/text.js">
+  <link rel="modulepreload" href="/shared/guess.js">
+  <link rel="modulepreload" href="/pages/overview.js">
+  <link rel="modulepreload" href="/pages/deadlines.js">
+  <link rel="modulepreload" href="/pages/todo.js">
+  <link rel="modulepreload" href="/pages/money.js">
+  <link rel="modulepreload" href="/pages/memory.js">
+  <link rel="modulepreload" href="/pages/reader.js">
+  <link rel="modulepreload" href="/pages/decisions.js">
+  <link rel="modulepreload" href="/pages/connect.js">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div id="app"></div>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

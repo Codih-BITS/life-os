@@ -1,0 +1,37 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "life-os",
+	"main": "src/index.js",
+	"compatibility_date": "2026-12-01",
+	// Understands descriptions in Memory search. Free up to a daily quota.
+	"ai": {
+		"binding": "AI"
+	},
+	// "open" lets anyone create an account. Read "Before opening sign-ups" in README.md first.
+	"vars": {
+		"SIGNUPS": "closed"
+	},
+	// Looks for reminders to send
+	"triggers": {
+		"crons": ["*/10 * * * *"]
+	},
+	"ratelimits": [
+		{
+			"name": "LIMITER",
+			"namespace_id": "1001",
+			"simple": { "limit": 300, "period": 60 }
+		}
+	],
+	"assets": {
+		"directory": "./public"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "life-os",
+			// Replaced with the real id by `npm run setup`
+			"database_id": "f13e6b8d-9a9c-46cd-a216-c9d7fc36d5de",
+			"migrations_dir": "migrations"
+		}
+	]
+}
