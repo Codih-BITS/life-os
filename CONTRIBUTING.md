@@ -46,7 +46,7 @@ Merging changes the team site, not the live one. noomelo publishes the live site
 
 ## The team site
 
-https://life-os.livos-team.workers.dev is a second LIFE OS for trying things out, on your phone too. It has a yellow line at the top. Ask noomelo for the password.
+https://life-os.livos-team.workers.dev is a second LIFE OS for trying things out, on your phone too. Ask noomelo for the password.
 
 - **Before a merge:** every pull request gets a copy of its own. Cloudflare adds the link to the pull request a few minutes after you upload. The password is the same.
 - **After a merge:** the team site has the change a few minutes later.

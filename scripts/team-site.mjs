@@ -2,7 +2,7 @@
 // Cloudflare runs this after every merge, and with --preview for every pull request. The settings come from wrangler.jsonc, so a change there counts for both sites.
 // The first time it runs on a computer, logged in to the team's account: node scripts/team-site.mjs --profile team
 import { execSync } from 'node:child_process';
-import { appendFileSync, cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { addMissingSecrets } from './secrets.mjs';
 
 const preview = process.argv.includes('--preview'), profile = process.argv[process.argv.indexOf('--profile') + 1];
@@ -23,20 +23,12 @@ let id = find();
 if (!id) { wrangler(`d1 create ${DATABASE} --location apac${LOGIN}`, 'pipe'); id = find(); }
 if (!id) throw new Error('Could not find the new database.');
 
-// ---------- the same app, with another name and a line that says where you are ----------
+// ---------- the same app, with another name on a phone's home screen ----------
 
 rmSync('.team', { recursive: true, force: true });
 cpSync('public', '.team/public', { recursive: true });
 const manifest = '.team/public/manifest.webmanifest';
-writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), name: NAME, short_name: NAME })); // its name on a phone's home screen
-appendFileSync('.team/public/style.css', `
-/* ---------- only on the team's site ---------- */
-body::before {
-  content: "${preview ? 'Preview' : 'Team site'}. Everyone on the team can read and change what you write here."; display: block;
-  padding: calc(6px + env(safe-area-inset-top)) 16px 6px; background: #ffd970; color: #2b2100; font-size: .8125rem; font-weight: 600; text-align: center;
-}
-#app { position: relative; }
-`);
+writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, 'utf8')), name: NAME, short_name: NAME }));
 const bindings = { vars: settings.vars, ai: settings.ai, ratelimits: settings.ratelimits, d1_databases: [{ ...main, database_name: DATABASE, database_id: id, migrations_dir: '../migrations' }] };
 writeFileSync('.team/wrangler.json', JSON.stringify({ ...settings, $schema: undefined, main: '../src/index.js', assets: { ...settings.assets, directory: 'public' }, preview_urls: true, ...bindings, previews: bindings }, null, 2));
 

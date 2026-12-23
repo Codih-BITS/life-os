@@ -44,7 +44,7 @@ The app opens from the copy on the device, then shows the latest data. A few sec
 
 - **When:** Cloudflare runs it after every merge, and with `--preview` for every other branch.
 - **Data:** the team site has a database, and all previews share another one. So a change that is not merged yet cannot damage the team's data.
-- **Settings** come from `wrangler.jsonc`, as for the main site. Only the database, the name and the yellow line are different.
+- **Settings** come from `wrangler.jsonc`, as for the main site. Only the database is different, and the name on a phone's home screen.
 
 To set it up again:
 
