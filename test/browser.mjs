@@ -9,6 +9,7 @@ const SHOTS = new URL('../.wrangler/shots/', import.meta.url);
 mkdirSync(SHOTS, { recursive: true });
 export const shot = (name) => decodeURI(new URL(name + '.png', SHOTS).pathname).slice(process.platform === 'win32' ? 1 : 0);
 export const day = (n) => new Date(Date.now() + 330 * 60000 + n * 864e5).toISOString().slice(0, 10);
+const timezoneId = 'Asia/Kolkata'; // as on the phones it is made for, wherever the tests run
 export const closed = (page) => page.waitForSelector('dialog', { state: 'hidden' });
 
 /** Like Promise.allSettled over functions, but only a few at a time, so that a slow or busy computer does not run into time limits. */
@@ -43,7 +44,7 @@ export async function withBrowser(port, name, checks) {
 
 /** Logs in through the page and adds a bit of everything. */
 async function fill(browser, U, problems) {
-  const first = await browser.newContext();
+  const first = await browser.newContext({ timezoneId });
   const loginPage = await first.newPage();
   loginPage.setDefaultTimeout(45000);
   await loginPage.goto(U);
@@ -86,7 +87,7 @@ async function fill(browser, U, problems) {
   await Promise.all(reviewed.map((d, i) => api('PATCH', 'decisions/' + d.id, { correct: i % 2 === 0, outcome: 'Mixed', lesson: i < 2 ? 'Ask two people before committing.' : '' })));
 
   const open = async (hash, options = {}) => {
-    const context = await browser.newContext({ viewport: { width: 1200, height: 900 }, storageState, permissions: ['clipboard-read', 'clipboard-write', 'notifications'], ...options });
+    const context = await browser.newContext({ timezoneId, viewport: { width: 1200, height: 900 }, storageState, permissions: ['clipboard-read', 'clipboard-write', 'notifications'], ...options });
     const page = await context.newPage();
     page.setDefaultTimeout(45000); // everything runs at once, so a busy computer can be slow. Loading the PDF reader has taken 21 s
     page.on('pageerror', (e) => problems.push(`${hash}: ${e.message}`));

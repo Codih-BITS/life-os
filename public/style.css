@@ -218,7 +218,7 @@ section, .stack { display: grid; gap: 14px; align-content: start; }
 
 .sky { gap: 0; padding: 30px 32px 26px; background: linear-gradient(var(--high), var(--middle) 52%); }
 .sky h1 { max-width: 20ch; margin: 6px 0 12px; }
-.scene { position: relative; height: 128px; margin: -18px -32px 0; }
+.scene { position: relative; overflow-x: clip; height: 128px; margin: -18px -32px 0; }
 .sky h1 + .scene { margin-top: 12px; } /* nothing overdue: keep the midday sun off the title */
 .scene::before { content: ""; position: absolute; inset: 50% 0 -400px; z-index: -1; border-top: 1px solid rgb(255 255 255 / .4); background: var(--ground); }
 .scene::after { content: ""; position: absolute; inset: -34px 0 50%; z-index: -2; background: linear-gradient(transparent, var(--horizon)); }
