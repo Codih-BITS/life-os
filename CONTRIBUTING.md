@@ -7,7 +7,7 @@ LIFE OS is a personal dashboard for deadlines, to-dos, spending, saved notes and
 You need [Git](https://git-scm.com/downloads), [Node.js 26](https://nodejs.org) and Google Chrome.
 
 ```
-git clone https://github.com/noomelo/life-os.git
+git clone https://github.com/Codih-BITS/life-os.git
 cd life-os
 npm install
 npm run dev
