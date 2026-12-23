@@ -710,8 +710,7 @@ await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, co
       assert.equal(await p.evaluate(() => document.activeElement.textContent), 'Skip to content');
       await p.keyboard.press('Enter');
       assert.equal(await p.evaluate(() => document.activeElement.id), 'main');
-      await p.click('nav a:text-is("To-do")');
-      assert.equal(await p.title(), 'To-do · LIFE OS');
+      await p.click('nav a:text-is("To-do")'); await p.waitForFunction(() => document.title === 'To-do · LIFE OS'); // the page fades in first
       assert.equal(await p.evaluate(() => document.activeElement.id), 'main', 'a new page takes focus');
       // a pop-up starts at its first field, not at the ×
       await p.click('nav a:text-is("Decisions")'); await p.click('button:text-is("New decision")');

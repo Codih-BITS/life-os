@@ -1,0 +1,67 @@
+# Tests every pull request and gives it a link of its own. After a merge, the team site gets the change.
+name: Team site
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency: # one at a time for each branch
+  group: team-site-${{ github.head_ref || 'main' }}
+
+jobs:
+  test:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .node-version, cache: npm }
+      - run: npm ci
+      - run: npm run test:all
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: screenshots, path: .wrangler/shots/failed-*.png, include-hidden-files: true, if-no-files-found: ignore }
+
+  publish: # pull requests from outside the team get no link, because GitHub does not give them the key
+    if: github.event_name == 'push' || (github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      PULL_REQUEST: ${{ github.event.number }} # empty after a merge
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .node-version, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: node scripts/team-site.mjs ${PULL_REQUEST:+--preview --name pr-$PULL_REQUEST}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - if: env.PULL_REQUEST
+        run: gh pr comment "$PULL_REQUEST" --edit-last --create-if-none --body "**Try it:** https://pr-$PULL_REQUEST-life-os.livos-team.workers.dev (the password is the one of the team site)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  tidy-up: # the link is not needed any more
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .node-version, cache: npm }
+      - run: npm ci
+      - run: npx wrangler preview delete --name pr-${{ github.event.number }} --skip-confirmation
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

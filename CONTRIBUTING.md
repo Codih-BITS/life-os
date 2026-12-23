@@ -17,7 +17,7 @@ Open http://localhost:8787 and log in with `dev-password`. If npm warns about in
 
 This copy is yours alone. It starts empty, keeps its data on your computer, and cannot reach the live site or anyone's data. You don't need a Cloudflare account.
 
-To see a change, save the file and reload the page. AI models don't run on your own computer, so Memory finds exact words only, and doesn't read pictures or answer questions.
+To see a change, save the file and reload the page. AI models don't run on your own computer, so Memory finds exact words only, and doesn't read pictures or answer questions. The [team site](#the-team-site) does all of that.
 
 ## Make a change
 
@@ -42,7 +42,15 @@ To see a change, save the file and reload the page. AI models don't run on your 
 
 6. Open the link that Git prints and create a pull request. Write `Closes #3` in it, with the number of your task, and the task closes by itself after the merge. Have someone else on the team read it, then merge it.
 
-Merging does not change the live site. noomelo publishes, with `npm run deploy`. That runs every test again, and backs up the data if the database is changing.
+Merging changes the team site, not the live one. noomelo publishes the live site, with `npm run deploy`. That runs every test again, and backs up the data if the database is changing.
+
+## The team site
+
+https://life-os.livos-team.workers.dev is a second LIFE OS for trying things out, on your phone too. Ask noomelo for the password.
+
+- **Before a merge:** every pull request gets a copy of its own. The link appears on the pull request a few minutes after you upload. The password is the same.
+- **After a merge:** the team site has the change a few minutes later.
+- **Nothing there is private.** The whole team shares one account and can read and change everything in it. Don't connect your phone or your Gmail there.
 
 ## Where things are
 

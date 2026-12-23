@@ -38,6 +38,22 @@ The app opens from the copy on the device, then shows the latest data. A few sec
 - **Limits** keep each search within the free plan's 10 ms of computing: 3,000 saved things and 2,500 passages (about 1,800 book pages) for each person. 500 pictures each keep the database within its free 500 MB.
 - The numbers in `src/memory.js` and `passages.js` that decide what counts as a match were measured on 200 searches over real pages, notes and documents. Measure again before changing them.
 
+## The team site
+
+`scripts/team-site.mjs` publishes a second LIFE OS from the same code, for trying things out. It is in a Cloudflare account of its own, so its data, passwords and free limits have nothing to do with the main site. The script stops if it is logged in to the main site's account.
+
+- **When:** GitHub runs it after every merge, and with `--preview` for every pull request (`.github/workflows/team-site.yml`). It runs every test there too.
+- **Data:** the team site has a database, and all previews share another one. So a change that is not merged yet cannot damage the team's data.
+- **Settings** come from `wrangler.jsonc`, as for the main site. Only the database is different, and the name on a phone's home screen.
+
+To set it up again:
+
+1. Make a free Cloudflare account and open Workers & Pages in its dashboard once. That gives the account its web address, which you can change there.
+2. Run `npx wrangler auth create team` and log in to that account.
+3. Run `node scripts/team-site.mjs --profile team`. It writes the password to `team-site-password.txt`.
+4. Make a key for GitHub in that account: [this page](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=%2A&zoneId=all&name=LIFE%20OS%20team%20site%20from%20GitHub) has everything filled in. Run `gh secret set CLOUDFLARE_API_TOKEN` and paste it there, never into a file or a chat.
+5. Run `gh secret set CLOUDFLARE_ACCOUNT_ID` and paste the account's ID, which `npx wrangler whoami --profile team` shows.
+
 ## Accounts
 
 Each person signs in with Google and sees only their own data. The owner (user 1) can also log in with the password.
