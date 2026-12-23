@@ -62,7 +62,7 @@ LIFE OS asks Google only for an anonymous account number, not a name or email.
 ### Turning on Google sign-in
 
 1. In https://console.cloud.google.com/auth, create a project and set up the consent screen (audience: External).
-2. Create an OAuth client of type "Web application" with this redirect URI: `https://life-os.livos.workers.dev/auth/callback`
+2. Create an OAuth client of type "Web application" with this redirect URI: `https://<your address>/auth/callback`
 3. Run `npx wrangler secret put GOOGLE_CLIENT_ID`, then `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
 4. Log in with the owner password, open Connect, and press "Link my Google account".
 
