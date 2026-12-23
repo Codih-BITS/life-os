@@ -75,6 +75,8 @@ try {
   const decision = { title: 'secret', choice: 'x', prediction: 'y', confidence: 70, review_day: day };
   const mail = (id) => JSON.stringify({ messages: [{ id, subject: 'secret form', from: 'x', date: new Date().toISOString(), text: 'Deadline is tomorrow' }] });
   for (const [k, v] of [['deadlines', deadline], ['todos', { title: 'secret' }], ['transactions', tx], ['memories', { text: 'secret plan' }], ['decisions', decision]]) assert.equal((await alice.api('POST', k, v)).status, 200, k);
+  const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  for (const n of [33, 63, 94]) assert.equal((await alice.api('POST', 'transactions', { ...tx, day: daysAgo(n), payee: 'Secret club', category: 'Fun' })).status, 200);
   assert.equal((await ingest(alice.token, 'gmail', mail('m1'))).added, 1);
   assert.equal((await ingest(alice.token, 'payment', 'Paid ₹77 to Shop. UPI Ref No 612345678901')).status, 'payment');
   assert.equal((await ingest(alice.token, 'payment', '₹500 left this week')).status, 'balance');
@@ -137,12 +139,13 @@ try {
   const a = await alice.api('GET', 'state');
   assert.equal(a.reminders, true); assert.equal(a.deadlines.length, 2); assert.equal(a.budget, 500000);
   const memory = (await alice.api('GET', 'memories?q=secret')).results[0];
-  assert.ok(memory && a.deadlines[0] && a.todos[0] && a.decisions[0] && a.suggestions[0] && a.transactions.length === 2 && a.year.length === 1);
+  assert.ok(memory && a.deadlines[0] && a.todos[0] && a.decisions[0] && a.suggestions[0] && a.transactions.length === 2 && a.year.length > 1);
+  assert.deepEqual(a.regular.map((r) => [r.name, r.category, r.amount]), [['Secret club', 'Fun', 100]]);
 
   // nobody else can see, change or delete it
   for (const other of [bob.api, owner]) {
     const s = await other('GET', 'state');
-    for (const k of ['deadlines', 'todos', 'transactions', 'decisions', 'suggestions', 'unlabelled', 'unread', 'year']) assert.equal(s[k].length, 0, k);
+    for (const k of ['deadlines', 'todos', 'transactions', 'decisions', 'suggestions', 'unlabelled', 'unread', 'year', 'regular']) assert.equal(s[k].length, 0, k);
     assert.deepEqual([s.week?.spending ?? [], s.week?.saved ?? 0, s.week?.monday ?? null], [[], 0, lookBack(s.today)]);
     assert.deepEqual(s.habits, {}); assert.equal(s.lastCapture, null); assert.equal(s.reminders, false); assert.equal(s.budget, null);
     const found = await other('GET', 'memories?q=secret&quick=1');

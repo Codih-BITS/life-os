@@ -63,7 +63,7 @@ export function moneyPage() {
   const step = (n) => { const d = new Date(S.month + '-15T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); showMonth(d.toISOString().slice(0, 7)); };
   const days = new Map();
   for (const t of S.transactions) days.set(t.day, [...(days.get(t.day) ?? []), t]);
-  const n = S.unlabelled.length, year = yearTile();
+  const n = S.unlabelled.length, regular = regularTile(), year = yearTile();
   return [
     hero('money', h('div', { class: 'head' }, h('div', { class: 'steps-by' },
       iconButton('left', 'Previous month', { 'data-key': 'prev', onclick: () => step(-1) }), h('h1', {}, monthName(S.month)),
@@ -76,8 +76,8 @@ export function moneyPage() {
     out.length > 0 && dayChart(out))),
     n > 0 && h('div', { class: 'ask' }, badge('question'), h('div', { class: 'grow' }, h('p', { class: 'title' }, n === 1 ? `What was ${rupees(S.unlabelled[0].amount)} for?` : `${n} payments need a label`),
       n === 1 && S.unlabelled[0].payee && h('p', { class: 'small muted' }, 'Paid to ' + S.unlabelled[0].payee)), h('button', { class: 'primary', onclick: () => ask() }, 'Label')),
-    h('div', { class: out.length || year || S.unread.length ? 'cols' : '' },
-      h('div', { class: 'stack wide' }, out.length > 0 && tile('money', null, 'Where it went', null, categoryBars()), year,
+    h('div', { class: out.length || regular || year || S.unread.length ? 'cols' : '' },
+      h('div', { class: 'stack wide' }, out.length > 0 && tile('money', null, 'Where it went', null, categoryBars()), regular, year,
         S.unread.length > 0 && h('details', { class: 'tile last-on-phone' }, h('summary', {}, `Phone messages not counted as payments (${S.unread.length})`),
           h('ul', { class: 'list' }, S.unread.map((c) => h('li', { class: 'wrap' }, h('span', { class: 'grow small' }, c.raw),
             h('button', { onclick: () => editTx({ day: toDay(new Date(c.created_at)) }) }, 'Add as payment')))))),
@@ -85,6 +85,16 @@ export function moneyPage() {
         const sum = total(items, 'out');
         return h('div', { class: 'stack tight' }, h('h3', { class: 'day small' }, shortDay(day), sum > 0 && h('span', { class: 'num' }, rupees(sum))), h('ul', { class: 'list' }, items.map((t) => txItem(t, false))));
       }) : nothing('money', ['No payments this month. Add one above, or ', h('a', { href: '#connect' }, 'connect your phone'), ' and they add themselves.'])))];
+}
+
+/** What comes back every month, with the next one first. */
+function regularTile() {
+  if (!S.regular?.length) return null;
+  const when = (day) => (day === S.today ? 'Expected today' : `${day < S.today ? 'Was expected' : 'Next'} around ${shortDay(day)}`);
+  return tile('money', null, 'Regular payments', h('span', { class: 'small muted num' }, `About ${rupees(S.regular.reduce((sum, r) => sum + r.amount, 0))} a month`),
+    h('ul', { class: 'list' }, S.regular.map((r) => h('li', {}, badge(r.category ?? 'repeat'),
+      h('div', { class: 'grow' }, h('p', { class: 'title clamp' }, r.name || 'Subscription'), h('p', { class: 'small muted' }, when(r.next))),
+      h('span', { class: 'right num' }, rupees(r.amount))))));
 }
 
 /** A bar for each of the last twelve months. Choosing one opens it. */
