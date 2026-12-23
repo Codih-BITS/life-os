@@ -115,6 +115,16 @@ await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, co
       await api('POST', 'transactions', { amount: 90000, category: 'Travel', note: 'Train home', direction: 'out', day: lastMonth, payee: '' });
       await p.reload(); await p.click('.year button >> nth=10');
       await p.waitForSelector('li:has-text("Train home")'); await p.waitForSelector('.year button[aria-current]:nth-child(11)');
+      // as a spreadsheet: the month on screen, or everything
+      const sheet = async (button) => {
+        await p.click('main button:text-is("Download")');
+        const [file] = await Promise.all([p.waitForEvent('download'), p.click(`dialog button:text-is("${button}")`)]); await closed(p);
+        return [file.suggestedFilename(), readFileSync(await file.path(), 'utf8')];
+      };
+      const month = new Date(lastMonth).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+      const [name, one] = await sheet(month); assert.equal(name, `life-os-payments-${lastMonth.slice(0, 7)}.csv`);
+      assert.ok(one.includes(`${lastMonth},Spent,900.00,Travel,,Train home\r\n`)); assert.ok(!one.includes('Snacks'));
+      const [, all] = await sheet('All payments'); assert.match(all, /,Spent,900\.00,Travel,,Train home\r\n[^]*,Spent,120\.00,Food,[^\n]*,Snacks\r\n/);
       finishMoney();
     },
     async memory() {

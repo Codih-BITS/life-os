@@ -5,6 +5,7 @@ import { icon } from '../lib/icons.js';
 import { badge, hero, iconButton, nothing, tile } from '../lib/tiles.js';
 import { closeDialog, dialogOpen, openDialog, openForm, whileBusy } from '../lib/dialog.js';
 import { fmt, moment, monthName, rupees, shortDay } from '../shared/format.js';
+import { paymentsSheet } from '../shared/sheet.js';
 import { add, call, LATER, refresh, S, showMonth } from '../lib/store.js';
 
 const total = (rows, direction) => rows.reduce((n, t) => n + (t.direction === direction ? t.amount : 0), 0);
@@ -49,6 +50,23 @@ function editBudget() {
   { save: () => call('PATCH', 'settings', { budget: paise(budget), weeklyLimit: paise(weekly) }) });
 }
 
+/** Payments for Excel or Google Sheets: the month on screen, or all of them. */
+function chooseDownload() {
+  const save = (name, payments) => {
+    h('a', { href: URL.createObjectURL(new Blob([paymentsSheet(payments)], { type: 'text/csv' })), download: `life-os-payments${name}.csv` }).click();
+    closeDialog();
+  };
+  const everything = () => whileBusy(async () => {
+    try {
+      const { transactions } = await call('GET', 'export');
+      if (transactions.length) save('', transactions); else toast('No payments to download yet');
+    } catch (e) { toast(e.message); }
+  });
+  openDialog(['Download your payments', 'money'], h('p', { class: 'muted' }, 'You get a file that opens in Excel or Google Sheets.'),
+    h('div', { class: 'actions' }, S.transactions.length > 0 && h('button', { type: 'button', class: 'primary', onclick: () => save('-' + S.month, S.transactions) }, monthName(S.month)),
+      h('button', { type: 'button', onclick: everything }, 'All payments')));
+}
+
 /** How this month compares with the one before, over the same number of days. */
 export function comparison() {
   if (!S.previousSpent || !spent()) return null;
@@ -72,7 +90,7 @@ export function moneyPage() {
     h('div', { class: 'split' }, h('div', { class: 'stack tight' }, h('p', { class: 'over' }, 'Spent'), h('p', { class: 'total num' }, rupees(spent())), budgetLeft(), comparison(),
       received > 0 && h('p', { class: 'muted num' }, `${rupees(received)} received`),
       S.balance && S.month === S.today.slice(0, 7) && h('p', { class: 'muted num' }, `${rupees(S.balance.amount)} left this week in FamPay, as of ${moment(S.balance.at)}`),
-      h('div', { class: 'chips' }, h('button', { class: 'chip', onclick: editBudget }, icon('budget'), S.budget ? 'Change budget and limits' : 'Set a budget'))),
+      h('div', { class: 'chips' }, h('button', { class: 'chip', onclick: editBudget }, icon('budget'), S.budget ? 'Change budget and limits' : 'Set a budget'), h('button', { class: 'chip', onclick: chooseDownload }, icon('download'), 'Download'))),
     out.length > 0 && dayChart(out))),
     n > 0 && h('div', { class: 'ask' }, badge('question'), h('div', { class: 'grow' }, h('p', { class: 'title' }, n === 1 ? `What was ${rupees(S.unlabelled[0].amount)} for?` : `${n} payments need a label`),
       n === 1 && S.unlabelled[0].payee && h('p', { class: 'small muted' }, 'Paid to ' + S.unlabelled[0].payee)), h('button', { class: 'primary', onclick: () => ask() }, 'Label')),
