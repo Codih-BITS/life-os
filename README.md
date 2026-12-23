@@ -48,10 +48,11 @@ The app opens from the copy on the device, then shows the latest data. A few sec
 
 To set it up again:
 
-1. Run `npx wrangler auth create team` and log in to the team's account.
-2. Run `node scripts/team-site.mjs --profile team`. It writes the password to `team-site-password.txt`.
-3. In that account's dashboard, open Workers & Pages, `life-os`, Settings, Build, and connect this repository. Build command: `npm test`. Deploy command: `node scripts/team-site.mjs`. Preview command: `node scripts/team-site.mjs --preview`.
-4. Under My Profile, API Tokens, add "D1: Edit" to the token that step 3 created.
+1. Make a free Cloudflare account and open Workers & Pages in its dashboard once. That gives the account its web address, which you can change there.
+2. Run `npx wrangler auth create team` and log in to that account.
+3. Run `node scripts/team-site.mjs --profile team`. It writes the password to `team-site-password.txt`.
+4. In the dashboard, open Workers & Pages, `life-os`, Settings, Builds, and connect this repository. Build command: `npm test`. Deploy command: `node scripts/team-site.mjs`. Preview command: `node scripts/team-site.mjs --preview`.
+5. Under My Profile, API Tokens, add "D1: Edit" to the token that step 4 created.
 
 ## Accounts
 
