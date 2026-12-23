@@ -67,6 +67,7 @@ When a browser test fails, a screenshot of that moment is in `.wrangler/shots/`,
 
 ## Rules
 
+- **One person is in charge of the design.** Ishaan (`aorator` on GitHub) decides how LIFE OS looks. Ask for Ishaan's review on every pull request that changes something people can see.
 - **Free plans only.** Nothing that costs money or asks for a card.
 - **Everyone sees only their own data.** Limit every database query to one person with `user_id`.
 - **Never put text into a page as HTML.** Build pages with `h()` from `public/lib/dom.js`, which is safe with anything people type.
