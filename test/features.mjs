@@ -564,10 +564,14 @@ await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, co
       await api('POST', 'transactions', { amount: 7700, direction: 'out', day: day(0), payee: 'Notified Shop', category: '' });
       const tx = (await api('GET', 'state')).transactions.find((t) => t.payee === 'Notified Shop');
       const message = { title: 'What was ₹77 for?', body: 'Paid to Notified Shop', tag: `payment-${tx.id}`, url: '/#ask', actions: [{ action: `label/${tx.id}/Travel`, title: 'Travel' }] };
-      await cdp.send('ServiceWorker.deliverPushMessage', { origin: U, registrationId: await id, data: JSON.stringify(message) });
       const shown = () => p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.body, n.actions.map((a) => a.title).join()].join('|')));
-      for (let i = 0; i < 150 && !(await shown()).length; i++) await p.waitForTimeout(100);
-      assert.deepEqual(await shown(), ['What was ₹77 for?|Paid to Notified Shop|Travel']);
+      // Chrome's test tool loses about one in ten that are sent right after the page opens. A second one with the same tag would only replace the first.
+      let there = [];
+      for (let i = 0; i < 150 && !there.length; i++) {
+        if (i % 30 === 0) await cdp.send('ServiceWorker.deliverPushMessage', { origin: U, registrationId: await id, data: JSON.stringify(message) });
+        await p.waitForTimeout(100); there = await shown();
+      }
+      assert.deepEqual(there, ['What was ₹77 for?|Paid to Notified Shop|Travel']);
       // pressing the button on it labels the payment without opening the app
       const worker = p.context().serviceWorkers()[0];
       await worker.evaluate(async (action) => {

@@ -236,7 +236,8 @@ try {
   assert.equal(fresh.deadlines.length, 0); assert.equal(fresh.reminders, false, 'reminders went with the account');
   assert.equal((await client(oldSession)('GET', 'state')).status, 401, 'old login cannot open the new account');
   // someone who asks for far too much is told to wait, and nobody else notices
-  const answers = []; while (answers.length < 320) answers.push(...await Promise.all(Array.from({ length: 40 }, () => client(again.jar)('GET', 'connections').then((x) => x.status))));
+  // The count starts again with every minute on the clock, so if that happens in between, it takes up to twice as many.
+  const answers = []; while (answers.length < 680 && !answers.includes(429)) answers.push(...await Promise.all(Array.from({ length: 40 }, () => client(again.jar)('GET', 'connections').then((x) => x.status))));
   assert.ok(answers.includes(200) && answers.includes(429), 'at most 300 a minute');
   assert.equal((await bob.api('GET', 'connections')).status, 200);
 
