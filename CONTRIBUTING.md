@@ -21,7 +21,8 @@ To see a change, save the file and reload the page. AI models don't run on your 
 
 ## Make a change
 
-1. Get the newest version and start a branch:
+1. Pick a task from [Issues](https://github.com/Codih-BITS/life-os/issues) and assign it to yourself, so that nobody does it twice.
+2. Get the newest version and start a branch:
 
    ```
    git switch main
@@ -29,9 +30,9 @@ To see a change, save the file and reload the page. AI models don't run on your 
    git switch -c what-you-are-changing
    ```
 
-2. Make the change, and add a test for anything that could break later.
-3. Run `npm run test:all`. It takes 2 to 3 minutes, and everything has to pass.
-4. Upload it:
+3. Make the change, and add a test for anything that could break later.
+4. Run `npm run test:all`. It takes 2 to 3 minutes, and everything has to pass.
+5. Upload it:
 
    ```
    git add -A
@@ -39,7 +40,7 @@ To see a change, save the file and reload the page. AI models don't run on your 
    git push -u origin what-you-are-changing
    ```
 
-5. Open the link that Git prints and create a pull request. Have someone else on the team read it, then merge it.
+6. Open the link that Git prints and create a pull request. Write `Closes #3` in it, with the number of your task, and the task closes by itself after the merge. Have someone else on the team read it, then merge it.
 
 Merging does not change the live site. noomelo publishes, with `npm run deploy`. That runs every test again, and backs up the data if the database is changing.
 
