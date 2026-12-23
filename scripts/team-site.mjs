@@ -1,12 +1,12 @@
 // Publishes the team's own copy of LIFE OS, which has its own Cloudflare account and database. It never touches the main site.
-// Cloudflare runs this after every merge, and with --preview for every pull request. The settings come from wrangler.jsonc, so a change there counts for both sites.
+// GitHub runs this after every merge, and with --preview for every pull request (.github/workflows/team-site.yml). The settings come from wrangler.jsonc, so a change there counts for both sites.
 // The first time it runs on a computer, logged in to the team's account: node scripts/team-site.mjs --profile team
 import { execSync } from 'node:child_process';
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { addMissingSecrets } from './secrets.mjs';
 
-const preview = process.argv.includes('--preview'), profile = process.argv[process.argv.indexOf('--profile') + 1];
-const LOGIN = process.argv.includes('--profile') ? ` --profile ${profile}` : '', FLAGS = `--config .team/wrangler.json${LOGIN}`;
+const option = (name) => (process.argv.includes(name) ? ` ${name} ${process.argv[process.argv.indexOf(name) + 1]}` : '');
+const preview = process.argv.includes('--preview'), LOGIN = option('--profile'), FLAGS = `--config .team/wrangler.json${LOGIN}`;
 const NAME = preview ? 'LIFE OS Preview' : 'LIFE OS Team', DATABASE = preview ? 'life-os-previews' : 'life-os-team'; // a change that is not merged yet must not reach the team's data
 const env = { ...process.env, WRANGLER_HIDE_BANNER: 'true' };
 const wrangler = (args, output = 'inherit') => execSync(`npx wrangler ${args}`, { env, encoding: 'utf8', stdio: ['ignore', output, 'inherit'] });
@@ -35,7 +35,7 @@ writeFileSync('.team/wrangler.json', JSON.stringify({ ...settings, $schema: unde
 // ---------- online ----------
 
 wrangler(`d1 migrations apply ${DATABASE} --remote ${FLAGS}`);
-wrangler(`${preview ? 'preview' : 'deploy'} ${FLAGS}`);
+wrangler(`${preview ? `preview${option('--name')}` : 'deploy'} ${FLAGS}`);
 
 if (!process.env.CI && !preview) { // passwords must not end up in the log of a build
   const { made, password, values } = await addMissingSecrets(FLAGS);
