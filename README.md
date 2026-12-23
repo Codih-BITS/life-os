@@ -68,7 +68,7 @@ LIFE OS asks Google only for an anonymous account number, not a name or email.
 
 ### Before opening sign-ups
 
-- Fill in every `[FILL IN]` in `public/privacy.html` and have someone qualified check it against India's data protection law.
+- Have someone qualified check `public/privacy.html` against India's data protection law.
 - Publish the Google consent screen.
 - Know that everyone shares the free daily limits: 100,000 requests, and 10,000 units of AI (reading a picture takes about 9, an answer about 12). Once the AI units are spent, pictures wait and searches match exact words only, until 5:30 AM.
 - Then set `SIGNUPS` to `"open"` in `wrangler.jsonc` and run `npm run deploy`.
