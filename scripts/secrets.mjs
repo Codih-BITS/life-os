@@ -11,12 +11,12 @@ export async function signingKey() {
   return JSON.stringify({ kty, crv, x, y, d });
 }
 
-/** Returns { made: [names], password } where password is set only if one was created. */
-export async function addMissingSecrets() {
-  const have = new Set(JSON.parse(execSync('npx wrangler secret list --format json', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })).map((s) => s.name));
+/** Returns { made: [names], password, values } where password is set only if one was created. flags: for another login or settings file. */
+export async function addMissingSecrets(flags = '') {
+  const have = new Set(JSON.parse(execSync(`npx wrangler secret list --format json ${flags}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })).map((s) => s.name));
   const makers = { APP_PASSWORD: password, SESSION_SECRET: token, INGEST_TOKEN: token, VAPID_JWK: signingKey };
   const made = {};
   for (const [name, make] of Object.entries(makers)) if (!have.has(name)) made[name] = await make();
-  if (Object.keys(made).length) execSync('npx wrangler secret bulk', { input: JSON.stringify(made), stdio: ['pipe', 'ignore', 'inherit'] });
-  return { made: Object.keys(made), password: made.APP_PASSWORD };
+  if (Object.keys(made).length) execSync(`npx wrangler secret bulk ${flags}`, { input: JSON.stringify(made), stdio: ['pipe', 'ignore', 'inherit'] });
+  return { made: Object.keys(made), password: made.APP_PASSWORD, values: made };
 }

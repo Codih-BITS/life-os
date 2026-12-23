@@ -38,6 +38,21 @@ The app opens from the copy on the device, then shows the latest data. A few sec
 - **Limits** keep each search within the free plan's 10 ms of computing: 3,000 saved things and 2,500 passages (about 1,800 book pages) for each person. 500 pictures each keep the database within its free 500 MB.
 - The numbers in `src/memory.js` and `passages.js` that decide what counts as a match were measured on 200 searches over real pages, notes and documents. Measure again before changing them.
 
+## The team site
+
+`scripts/team-site.mjs` publishes a second LIFE OS from the same code, for trying things out. It is in a Cloudflare account of its own, so its data, passwords and free limits have nothing to do with the main site. The script stops if it is logged in to the main site's account.
+
+- **When:** Cloudflare runs it after every merge, and with `--preview` for every other branch.
+- **Data:** the team site has a database, and all previews share another one. So a change that is not merged yet cannot damage the team's data.
+- **Settings** come from `wrangler.jsonc`, as for the main site. Only the database, the name and the yellow line are different.
+
+To set it up again:
+
+1. Run `npx wrangler auth create team` and log in to the team's account.
+2. Run `node scripts/team-site.mjs --profile team`. It writes the password to `team-site-password.txt`.
+3. In that account's dashboard, open Workers & Pages, `life-os`, Settings, Build, and connect this repository. Build command: `npm test`. Deploy command: `node scripts/team-site.mjs`. Preview command: `node scripts/team-site.mjs --preview`.
+4. Under My Profile, API Tokens, add "D1: Edit" to the token that step 3 created.
+
 ## Accounts
 
 Each person signs in with Google and sees only their own data. The owner (user 1) can also log in with the password.

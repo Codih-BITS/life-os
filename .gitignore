@@ -2,4 +2,6 @@ node_modules/
 .wrangler/
 .dev.vars
 life-os-password.txt
+team-site-password.txt
+.team/
 backups/
