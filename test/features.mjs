@@ -115,6 +115,16 @@ await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, co
       await api('POST', 'transactions', { amount: 90000, category: 'Travel', note: 'Train home', direction: 'out', day: lastMonth, payee: '' });
       await p.reload(); await p.click('.year button >> nth=10');
       await p.waitForSelector('li:has-text("Train home")'); await p.waitForSelector('.year button[aria-current]:nth-child(11)');
+      // as a spreadsheet: the month on screen, or everything
+      const sheet = async (button) => {
+        await p.click('main button:text-is("Download")');
+        const [file] = await Promise.all([p.waitForEvent('download'), p.click(`dialog button:text-is("${button}")`)]); await closed(p);
+        return [file.suggestedFilename(), readFileSync(await file.path(), 'utf8')];
+      };
+      const month = new Date(lastMonth).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+      const [name, one] = await sheet(month); assert.equal(name, `life-os-payments-${lastMonth.slice(0, 7)}.csv`);
+      assert.ok(one.includes(`${lastMonth},Spent,900.00,Travel,,Train home\r\n`)); assert.ok(!one.includes('Snacks'));
+      const [, all] = await sheet('All payments'); assert.match(all, /,Spent,900\.00,Travel,,Train home\r\n[^]*,Spent,120\.00,Food,[^\n]*,Snacks\r\n/);
       finishMoney();
     },
     async memory() {
@@ -564,10 +574,14 @@ await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, co
       await api('POST', 'transactions', { amount: 7700, direction: 'out', day: day(0), payee: 'Notified Shop', category: '' });
       const tx = (await api('GET', 'state')).transactions.find((t) => t.payee === 'Notified Shop');
       const message = { title: 'What was ₹77 for?', body: 'Paid to Notified Shop', tag: `payment-${tx.id}`, url: '/#ask', actions: [{ action: `label/${tx.id}/Travel`, title: 'Travel' }] };
-      await cdp.send('ServiceWorker.deliverPushMessage', { origin: U, registrationId: await id, data: JSON.stringify(message) });
       const shown = () => p.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.body, n.actions.map((a) => a.title).join()].join('|')));
-      for (let i = 0; i < 150 && !(await shown()).length; i++) await p.waitForTimeout(100);
-      assert.deepEqual(await shown(), ['What was ₹77 for?|Paid to Notified Shop|Travel']);
+      // Chrome's test tool loses about one in ten that are sent right after the page opens. A second one with the same tag would only replace the first.
+      let there = [];
+      for (let i = 0; i < 150 && !there.length; i++) {
+        if (i % 30 === 0) await cdp.send('ServiceWorker.deliverPushMessage', { origin: U, registrationId: await id, data: JSON.stringify(message) });
+        await p.waitForTimeout(100); there = await shown();
+      }
+      assert.deepEqual(there, ['What was ₹77 for?|Paid to Notified Shop|Travel']);
       // pressing the button on it labels the payment without opening the app
       const worker = p.context().serviceWorkers()[0];
       await worker.evaluate(async (action) => {

@@ -27,7 +27,7 @@ const faint = () => {
   }).map((el) => el.outerHTML.slice(0, 120));
 };
 const PAGES = ['overview', 'deadlines', 'todo', 'money', 'memory', 'decisions', 'connect'];
-const POPUPS = [['payment', 'money', 'button:has-text("Add payment")'], ['ask', 'money', '.ask button'], ['budget', 'money', 'button:has-text("budget and limits")'], ['anything', 'todo', '.plus'], ['todo', 'todo', '.row'],
+const POPUPS = [['payment', 'money', 'button:has-text("Add payment")'], ['ask', 'money', '.ask button'], ['budget', 'money', 'button:has-text("budget and limits")'], ['download', 'money', 'main button:text-is("Download")'], ['anything', 'todo', '.plus'], ['todo', 'todo', '.row'],
   ['deadline', 'deadlines', '.row:has-text("Compiler project")'], ['decision', 'decisions', 'button:has-text("New decision")', async (p) => {
     await p.getByLabel('What are you deciding?').fill('Which options pricing course to take'); await p.keyboard.press('Tab');
     await p.click('dialog details summary');
