@@ -278,6 +278,15 @@ await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, co
       await p.waitForSelector('.budget:has-text("left of ₹5,000")');
       await p.click('nav a:text-is("Today")'); await p.waitForSelector('.budget:has-text("₹5,000")');
     },
+    async regular() {
+      await moneyDone; // because of the payments this adds
+      const pay = (n, amount, more) => api('POST', 'transactions', { amount, direction: 'out', day: day(-n), payee: '', note: '', category: 'Subscriptions', ...more });
+      // FamPay does not say who was paid. Then a note tells what it is, and without one, the category and the price.
+      await Promise.all([3, 33, 64].flatMap((n) => [pay(n, 19900, { note: 'Netflix' }), pay(n + 2, 5900), pay(n - 1, 30000, { category: 'Food' })]));
+      const p = await open('money'), tile = p.locator('.tile:has(h2:text-is("Regular payments"))'); await tile.waitFor();
+      assert.match(await tile.textContent(), /About ₹258 a month.*SubscriptionNext around .*₹59.*NetflixNext around .*₹199/);
+      assert.equal(await tile.locator('li').count(), 2, 'nothing without a name, unless it is a subscription');
+    },
     async calendars() {
       const p = await open('connect');
       await p.fill('input[aria-label="Calendar link"]', 'https://localhost:1/nothing.ics'); await p.click('form button:text-is("Add")');

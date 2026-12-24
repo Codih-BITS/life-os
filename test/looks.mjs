@@ -42,6 +42,8 @@ await withBrowser(8793, 'appearance', async ({ api, U, open, problems, college }
   await Promise.all([
     api('PATCH', 'settings', { budget: 500000, weeklyLimit: null }), api('POST', 'feeds', { url: college }),
     api('POST', 'transactions', { amount: 310000, category: 'Travel', note: 'Train home', direction: 'out', day: day(-40), payee: '' }),
+    ...[[2, 'Netflix', 19900, 'Subscriptions'], [31, 'Phone recharge for me and the one that my grandmother uses at home, which has to be paid on time every month because otherwise nobody can reach anyone', 29900, 'Other']].flatMap(([ago, note, amount, category]) =>
+      [0, 30, 60].map((n) => api('POST', 'transactions', { amount, category, note, direction: 'out', day: day(-ago - n), payee: '' }))),
     api('POST', 'memories/import', { items: [{ url: 'https://ml.example/attention', title: 'Attention illustrated', tag: 'machine-learning', added: 1700000004000 }] }),
     api('POST', 'memories', { title: 'Hostel notice', text: '#hostel', picture: { width: 900, height: 2000, small: DOT, full: DOT } }),
     api('POST', 'memories', { title: 'DBMS unit 3', text: '#dbms', unit: 'page', opening: 'Normalisation removes duplicate data.', count: 2 }).then(({ id }) =>
