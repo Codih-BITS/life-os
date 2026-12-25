@@ -10,7 +10,7 @@ import { quickBox } from '../lib/quick.js';
 import { deadlineItem, editDeadline, lineup, openDeadlines } from './deadlines.js';
 import { confidenceTile, editDecision, reviewDecision, toDecide, toReview } from './decisions.js';
 import { memoryItem } from './memory.js';
-import { ask, budgetLeft, categoryBars, comparison, editTx, spent, txItem } from './money.js';
+import { ask, budgetLeft, categoryBars, comparison, editTx, question, spent, toLabel, txItem } from './money.js';
 import { openTodos, todoItem } from './todo.js';
 
 // Shown once on each device after an update. The number changes with the list.
@@ -71,9 +71,9 @@ function news() {
 
 /** Everything waiting for an answer, in one place. */
 function needsYou() {
-  const pays = S.unlabelled, finds = S.suggestions, checks = toReview(), choices = toDecide();
+  const pays = toLabel(), finds = S.suggestions, checks = toReview(), choices = toDecide();
   return [
-    pays.length > 0 && row('money', 'question', pays.length === 1 ? `What was ${rupees(pays[0].amount)} for?` : `${pays.length} payments need a label`, pays.length === 1 && pays[0].payee && `Paid to ${pays[0].payee}`, 'Label', () => ask()),
+    pays.length > 0 && row('money', 'question', pays.length === 1 ? question(pays[0]) : `${pays.length} payments need a label`, pays.length === 1 && pays[0].payee && `Paid to ${pays[0].payee}`, pays.length === 1 && !pays[0].amount ? 'Add' : 'Label', () => ask()),
     finds.length > 0 && row('plan', 'mail', `${plural(finds.length, 'possible deadline')} found for you`, finds[0].title + (finds.length > 1 ? ` and ${finds.length - 1} more` : ''), 'Review', () => go('deadlines')),
     choices.length > 0 && row('choice', 'decisions', `Time to decide: ${choices[0].title}`, choices.length > 1 && `and ${choices.length - 1} more`, 'Decide', () => editDecision(choices[0], true)),
     checks.length > 0 && row('choice', 'target', checks[0].choice ? `How did it turn out? ${checks[0].title}` : 'How did it turn out?', `You predicted: ${checks[0].prediction}${checks.length > 1 ? `. ${checks.length - 1} more waiting` : ''}`, 'Record', () => reviewDecision(checks[0])),

@@ -3,7 +3,7 @@ import { toDay } from '../public/shared/dates.js';
 import { ingestUser } from './auth.js';
 import { bad, body, HttpError, json, limit, str } from './http.js';
 import { parseBalance, parseDeadlineEmail, parsePayment } from './parse.js';
-import { askAbout } from './reminders.js';
+import { askAbout, askAmount } from './reminders.js';
 
 const MOST_A_DAY = 500;
 const mailLink = (v) => (typeof v === 'string' && v.startsWith('https://mail.google.com/') ? v.slice(0, 500) : null);
@@ -17,6 +17,7 @@ export async function ingest(request, env, url, ctx) {
   if (url.pathname === '/ingest/payment') {
     const result = await ingestPayment(request, env.DB, user);
     if (result.id) ctx.waitUntil(askAbout(env, user.id, result.id));
+    else if (result.status === 'ask') ctx.waitUntil(askAmount(env, user.id));
     return json(result);
   }
   if (url.pathname === '/ingest/gmail') return ingestGmail(request, env.DB, user.id);
@@ -81,7 +82,7 @@ async function ingestPayment(request, db, { id: uid, weekly_limit: weeklyLimit }
 /** Works out what was spent from the drop since the last "left this week" notice. */
 async function ingestBalance(db, uid, balance, now, log, weeklyLimit) {
   const last = await db.prepare("SELECT raw, created_at FROM captures WHERE user_id = ? AND raw LIKE '%left this week%' ORDER BY id DESC LIMIT 1").bind(uid).first();
-  let spent = 0; // the very first notice is only a starting point
+  let spent = 0, unknown = !last; // the very first notice has nothing before it to compare with
   if (last) {
     const before = parseBalance(last.raw);
     const newWeek = balance > before || now - new Date(last.created_at) > 7 * 864e5;
@@ -89,8 +90,9 @@ async function ingestBalance(db, uid, balance, now, log, weeklyLimit) {
     const from = newWeek ? weeklyLimit : before;
     const { counted } = await db.prepare("SELECT COALESCE(SUM(amount), 0) counted FROM transactions WHERE user_id = ? AND source = 'phone' AND direction = 'out' AND at > ?")
       .bind(uid, last.created_at).first();
-    if (from) spent = from - balance - counted;
+    if (from) spent = from - balance - counted; else unknown = true;
   }
+  if (unknown) { await log('ask'); return { status: 'ask' }; } // only the person knows how much it was
   if (spent <= 0) { await log('balance'); return { status: 'balance' }; }
   const r = await db.prepare("INSERT INTO transactions (amount, direction, day, at, source, user_id) VALUES (?, 'out', ?, ?, 'balance', ?)")
     .bind(spent, toDay(now), now.toISOString(), uid).run();

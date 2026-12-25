@@ -79,7 +79,7 @@ try {
   for (const n of [33, 63, 94]) assert.equal((await alice.api('POST', 'transactions', { ...tx, day: daysAgo(n), payee: 'Secret club', category: 'Fun' })).status, 200);
   assert.equal((await ingest(alice.token, 'gmail', mail('m1'))).added, 1);
   assert.equal((await ingest(alice.token, 'payment', 'Paid ₹77 to Shop. UPI Ref No 612345678901')).status, 'payment');
-  assert.equal((await ingest(alice.token, 'payment', '₹500 left this week')).status, 'balance');
+  assert.equal((await ingest(alice.token, 'payment', '₹500 left this week')).status, 'ask');
   const link = [{ url: 'https://links.example/secret', title: 'secret link', tag: 'secret', added: 1 }];
   assert.equal((await alice.api('POST', 'memories/import', { items: link })).added, 1);
   assert.equal((await alice.api('POST', 'memories/import', { items: link })).added, 0, 'already saved');
@@ -145,7 +145,7 @@ try {
   // nobody else can see, change or delete it
   for (const other of [bob.api, owner]) {
     const s = await other('GET', 'state');
-    for (const k of ['deadlines', 'todos', 'transactions', 'decisions', 'suggestions', 'unlabelled', 'unread', 'year', 'regular']) assert.equal(s[k].length, 0, k);
+    for (const k of ['deadlines', 'todos', 'transactions', 'decisions', 'suggestions', 'unlabelled', 'unknown', 'unread', 'year', 'regular']) assert.equal(s[k].length, 0, k);
     assert.deepEqual([s.week?.spending ?? [], s.week?.saved ?? 0, s.week?.monday ?? null], [[], 0, lookBack(s.today)]);
     assert.deepEqual(s.habits, {}); assert.equal(s.lastCapture, null); assert.equal(s.reminders, false); assert.equal(s.budget, null);
     const found = await other('GET', 'memories?q=secret&quick=1');
@@ -193,7 +193,11 @@ try {
   assert.equal((await bob.api('POST', 'memories/import', { items: said })).added, 2, 'what one person saved does not matter to another');
   assert.equal((await ingest(bob.token, 'payment', 'Paid ₹77 to Shop. UPI Ref No 612345678901')).status, 'payment');
   assert.equal((await ingest(bob.token, 'gmail', mail('m1'))).added, 1);
-  assert.equal((await ingest(bob.token, 'payment', '₹400 left this week')).status, 'balance');
+  assert.equal((await ingest(bob.token, 'payment', '₹400 left this week')).status, 'ask');
+  const [question] = (await bob.api('GET', 'state')).unknown, reply = { capture: question.id, amount: 5000, direction: 'out', category: 'Food', note: '', day: '2026-12-01' };
+  assert.equal((await alice.api('POST', 'transactions', reply)).status, 404, 'nobody else can answer it');
+  assert.equal((await alice.api('POST', 'transactions', { capture: question.id, none: true })).status, 404);
+  assert.deepEqual((await bob.api('GET', 'state')).unknown.map((u) => u.id), [question.id]);
 
   // a prediction can stand on its own, but something has to be said
   const guess = { title: '', choice: '', prediction: 'It rains on the last day', confidence: 80, review_day: day };

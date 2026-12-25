@@ -125,6 +125,19 @@ await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, co
       const [name, one] = await sheet(month); assert.equal(name, `life-os-payments-${lastMonth.slice(0, 7)}.csv`);
       assert.ok(one.includes(`${lastMonth},Spent,900.00,Travel,,Train home\r\n`)); assert.ok(!one.includes('Snacks'));
       const [, all] = await sheet('All payments'); assert.match(all, /,Spent,900\.00,Travel,,Train home\r\n[^]*,Spent,120\.00,Food,[^\n]*,Snacks\r\n/);
+      // the first payment ever: FamPay only says what is left, so the person fills in the amount
+      const left = (n) => fetch(U + '/ingest/payment', { method: 'POST', headers: { Authorization: 'Bearer dev-ingest-token' }, body: `₹${n} left this week\nJust saying` }).then((r) => r.json());
+      assert.equal((await left(800)).status, 'ask');
+      await p.goto(U + '/#ask'); await p.waitForSelector('dialog:has-text("How much did you pay?")');
+      await p.click('dialog button:text-is("Travel")'); await p.waitForTimeout(300);
+      assert.ok(await p.locator('dialog[open]').isVisible(), 'not without an amount');
+      await p.fill('dialog input[type=number]', '65.50'); await p.getByLabel('Note (optional)').fill('Auto to campus'); await p.click('dialog button:text-is("Travel")'); await closed(p);
+      const auto = (await api('GET', 'state')).transactions.find((t) => t.note === 'Auto to campus'); assert.deepEqual([auto.amount, auto.category, auto.direction], [6550, 'Travel', 'out']);
+      assert.equal((await left(770)).amount, 3000, 'the next one is worked out');
+      await p.goto(U + '/#ask'); await p.waitForSelector('dialog:has-text("What was ₹30 for?")'); await p.click('dialog button:text-is("Food")'); await closed(p);
+      assert.equal((await left(1000)).status, 'ask', 'a new week, and no limit set');
+      await p.goto(U + '/#ask'); await p.waitForSelector('dialog:has-text("How much did you pay?")'); await p.click('dialog button:text-is("It wasn’t a payment")'); await closed(p);
+      assert.deepEqual((await api('GET', 'state')).unknown, []);
       finishMoney();
     },
     async memory() {

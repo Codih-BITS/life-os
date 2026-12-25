@@ -11,7 +11,7 @@ import { connectPage } from './pages/connect.js';
 import { deadlinesPage, openDeadlines } from './pages/deadlines.js';
 import { decisionsPage, toDecide, toReview } from './pages/decisions.js';
 import { addFiles, draftMemory, memoryPage } from './pages/memory.js';
-import { ask, moneyPage } from './pages/money.js';
+import { ask, moneyPage, toLabel } from './pages/money.js';
 import { overview } from './pages/overview.js';
 import { clock, plural } from './shared/format.js';
 import { addDays, IST_OFFSET } from './shared/dates.js';
@@ -46,7 +46,7 @@ function render() {
   const main = h('main', { id: 'main', tabindex: '-1', class: page === shown ? area : `${area} enter` }, top, S.savedAt && offlineNote(), rest);
   shown = page;
   document.title = page === 'overview' ? 'LIFE OS' : `${PAGES[page][0]} · LIFE OS`;
-  const soon = openDeadlines().filter((d) => d.due_day < addDays(S.today, 7)).length, asks = { money: S.unlabelled.length, decisions: toReview().length + toDecide().length };
+  const soon = openDeadlines().filter((d) => d.due_day < addDays(S.today, 7)).length, asks = { money: toLabel().length, decisions: toReview().length + toDecide().length };
   const counts = { deadlines: soon, todo: openTodos().length, ...asks };
   const link = (id, more = '') => h('a', { href: '#' + id, class: `${PAGES[id][2]} ${more}`, 'aria-current': id === page && 'page', 'data-count': counts[id] || null, 'data-dot': asks[id] > 0 }, icon(id === 'overview' ? 'today' : id), PAGES[id][0]);
   $app.replaceChildren(
@@ -151,7 +151,7 @@ async function openAsk() {
   for (let i = 0; i < 5; i++) {
     if (!(await load())) return; // still #ask, so logging in comes back here
     history.replaceState(null, '', '#overview');
-    if (S.unlabelled.length) { render(); return ask(); }
+    if (toLabel().length) { render(); return ask(); }
     if (i === 0) render();
     await new Promise((r) => setTimeout(r, 1500));
   }
