@@ -183,7 +183,7 @@ export function ask(skipped = new Set()) {
   const note = h('input', { value: t.note, maxlength: 200, placeholder: 'Lunch with Asha' });
   const amount = !t.amount && h('input', { type: 'number', inputmode: 'decimal', min: '0.01', step: '0.01', required: true });
   const answer = (send) => whileBusy(async () => {
-    try { await send(); } catch (e) { return toast(e.message); }
+    try { await send(); } catch (e) { toast(e.message); if (e.status !== 404) return; } // 404: FamPay's email has answered it meanwhile
     await refresh();
     if (dialogOpen()) ask(skipped);
   });

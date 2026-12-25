@@ -586,6 +586,23 @@ await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, co
       await p.waitForSelector('button:text-is("Turn on reminders")');
       assert.equal((await api('GET', 'state')).reminders, false);
     },
+    async mail() {
+      const p = await open('overview');
+      await p.route('**/api/connections', async (route) => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), lastEmail: '2026-12-25T11:23:00.000Z', gmailApp: false } }); });
+      await p.click('.connect'); await p.waitForSelector('section:has-text("Payments and deadlines from Gmail") >> text=Last payment from your email: 25 Dec 2026, 4:53 pm');
+      await p.click('summary:text-is("Set up Gmail")');
+      const script = await p.locator('pre[aria-label="Gmail script"]').textContent();
+      assert.ok(script.includes(`const URL = '${U}/ingest/gmail';`) && script.includes("const TOKEN = 'dev-ingest-token';") && !/__\w+__/.test(script));
+      assert.equal(await p.isVisible('button:text-is("Connect Gmail")'), false, 'not where there is no page in Google');
+    },
+    async gmailButton() {
+      const p = await open('overview');
+      await p.route('**/api/connections', async (route) => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), gmailApp: true } }); });
+      await p.route('**/api/gmail-link', (route) => route.fulfill({ json: { url: U + '/privacy?code=1' } }));
+      await p.click('.connect'); await p.waitForSelector('summary:text-is("Or copy the script yourself")');
+      await p.locator('section', { has: p.locator('button:text-is("Connect Gmail")') }).last().screenshot({ path: '.wrangler/gmail-button.png' });
+      await p.click('button:text-is("Connect Gmail")'); await p.waitForURL('**/privacy?code=1');
+    },
     async macro() {
       const p = await open('connect');
       await p.click('summary:text-is("Set up your phone")');

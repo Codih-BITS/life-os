@@ -1,14 +1,24 @@
 // What the phone and the Gmail script send in. Their token can add data but never read any.
 import { toDay } from '../public/shared/dates.js';
-import { ingestUser } from './auth.js';
+import { gmailToken, ingestUser } from './auth.js';
 import { bad, body, HttpError, json, limit, str } from './http.js';
 import { parseBalance, parseDeadlineEmail, parsePayment } from './parse.js';
 import { askAbout, askAmount } from './reminders.js';
 
 const MOST_A_DAY = 500;
+const SAME = 5 * 60000; // a notification and an email this close together can be about the same payment
+// Payments from an email that the phone has said nothing about. The others have the time of the phone's message.
+const MAILED = `SELECT 1 FROM transactions t WHERE user_id = ? AND at > ? AND source = 'gmail'
+  AND NOT EXISTS (SELECT 1 FROM captures c WHERE c.user_id = t.user_id AND c.created_at = t.at)`;
 const mailLink = (v) => (typeof v === 'string' && v.startsWith('https://mail.google.com/') ? v.slice(0, 500) : null);
 
 export async function ingest(request, env, url, ctx) {
+  if (url.pathname === '/ingest/gmail/connect' && request.method === 'POST') {
+    await limit(env, 'ip:' + (request.headers.get('CF-Connecting-IP') ?? 'local'));
+    const mine = await gmailToken(env, (await body(request)).code);
+    if (!mine) throw new HttpError(401, 'This link is too old.');
+    return json({ token: mine }, 200, { 'Cache-Control': 'no-store' });
+  }
   const token = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1];
   const user = await ingestUser(env, token?.trim());
   if (!user) throw new HttpError(401, 'Wrong token.');
@@ -20,7 +30,12 @@ export async function ingest(request, env, url, ctx) {
     else if (result.status === 'ask') ctx.waitUntil(askAmount(env, user.id));
     return json(result);
   }
-  if (url.pathname === '/ingest/gmail') return ingestGmail(request, env.DB, user.id);
+  if (url.pathname === '/ingest/gmail') {
+    const { fresh, ...result } = await ingestGmail(request, env.DB, user.id);
+    // One at a time, or two could count the same reminder twice
+    ctx.waitUntil((async () => { for (const id of fresh.slice(-3)) await askAbout(env, user.id, id); })());
+    return json(result);
+  }
   throw new HttpError(404, 'Not found.');
 }
 
@@ -72,6 +87,10 @@ async function ingestPayment(request, db, { id: uid, weekly_limit: weeklyLimit }
     .bind(p.payee, p.ref, uid, p.amount, new Date(now - 180000).toISOString()).first();
   if (guess) { await log('payment', guess.id); return { status: 'payment', id: guess.id, ...p }; }
 
+  // Or its email did.
+  const mailed = await db.prepare(`${MAILED} AND direction = ? AND amount = ?`).bind(uid, new Date(now - SAME).toISOString(), p.direction, p.amount).first();
+  if (mailed) { await log('repeat'); return { status: 'repeat' }; }
+
   const r = await db.prepare(`INSERT INTO transactions (amount, direction, payee, day, at, source, ref, user_id)
     VALUES (?, ?, ?, ?, ?, 'phone', ?, ?) ON CONFLICT (user_id, ref) DO NOTHING`).bind(p.amount, p.direction, p.payee, toDay(now), at, p.ref, uid).run();
   if (!r.meta.changes) { await log('repeat'); return { status: 'repeat' }; }
@@ -88,10 +107,11 @@ async function ingestBalance(db, uid, balance, now, log, weeklyLimit) {
     const newWeek = balance > before || now - new Date(last.created_at) > 7 * 864e5;
     // After the weekly reset, the first payment is the gap below the limit, if the person has told us their limit.
     const from = newWeek ? weeklyLimit : before;
-    const { counted } = await db.prepare("SELECT COALESCE(SUM(amount), 0) counted FROM transactions WHERE user_id = ? AND source = 'phone' AND direction = 'out' AND at > ?")
+    const { counted } = await db.prepare("SELECT COALESCE(SUM(amount), 0) counted FROM transactions WHERE user_id = ? AND source IN ('phone', 'gmail') AND direction = 'out' AND at > ?")
       .bind(uid, last.created_at).first();
     if (from) spent = from - balance - counted; else unknown = true;
   }
+  if (unknown && await db.prepare(`${MAILED} AND direction = 'out'`).bind(uid, new Date(now - SAME).toISOString()).first()) unknown = false; // its email came first
   if (unknown) { await log('ask'); return { status: 'ask' }; } // only the person knows how much it was
   if (spent <= 0) { await log('balance'); return { status: 'balance' }; }
   const r = await db.prepare("INSERT INTO transactions (amount, direction, day, at, source, user_id) VALUES (?, 'out', ?, ?, 'balance', ?)")
@@ -101,8 +121,8 @@ async function ingestBalance(db, uid, balance, now, log, weeklyLimit) {
 }
 
 async function ingestGmail(request, db, uid) {
-  const { messages } = await body(request);
-  if (!Array.isArray(messages) || messages.length > 20) bad('Send up to 20 messages.');
+  const { messages = [], payments = [] } = await body(request);
+  if (![messages, payments].every((x) => Array.isArray(x) && x.length <= 20)) bad('Send up to 20 messages.');
   const now = new Date().toISOString();
   const inserts = [];
   for (const m of messages) {
@@ -116,5 +136,31 @@ async function ingestGmail(request, db, uid) {
       .bind(id, subject.replace(/^(?:(?:re|fwd?):\s*)+/i, ''), str(m.from, 120), d.excerpt, mailLink(m.link), d.day, d.time, now, uid));
   }
   const results = inserts.length ? await db.batch(inserts) : [];
-  return json({ added: results.reduce((n, r) => n + r.meta.changes, 0) });
+  const paid = [];
+  for (const m of payments) paid.push(await ingestReceipt(db, uid, m));
+  return { added: results.reduce((n, r) => n + r.meta.changes, 0), payments: paid.filter(Boolean).length, fresh: paid.filter((x) => x?.fresh).map((x) => x.id) };
+}
+
+/** One of FamPay's emails. Returns null if it is no payment or is already here, or else the payment's id, and whether nobody was asked about it yet. */
+async function ingestReceipt(db, uid, m) {
+  const id = str(m?.id, 100), sent = new Date(m?.date), p = parsePayment(str(m?.text, 500));
+  if (!id || isNaN(sent) || !p) return null;
+  const ref = 'gmail:' + id, at = sent.toISOString(), around = [new Date(sent - SAME).toISOString(), new Date(+sent + SAME).toISOString()];
+  if (await db.prepare('SELECT 1 FROM transactions WHERE user_id = ? AND ref = ?').bind(uid, ref).first()) return null;
+
+  // The phone usually tells first. What it worked out, or the person filled in when asked, gives way to the amount in the email.
+  const known = await db.prepare(`UPDATE transactions SET amount = ?, payee = CASE payee WHEN '' THEN ? ELSE payee END, ref = ?, source = 'gmail' WHERE id =
+    (SELECT id FROM transactions t WHERE user_id = ? AND direction = ? AND COALESCE(ref, '') NOT LIKE 'gmail:%' AND at BETWEEN ? AND ? AND (amount = ? OR source = 'balance'
+      OR (source = 'manual' AND EXISTS (SELECT 1 FROM captures c WHERE c.user_id = t.user_id AND c.created_at = t.at)))
+      ORDER BY amount = ? DESC, ABS(julianday(at) - julianday(?)) LIMIT 1) RETURNING id`)
+    .bind(p.amount, p.payee, ref, uid, p.direction, ...around, p.amount, p.amount, at).first();
+  if (known) return { id: known.id };
+
+  // "How much did you pay?" is still waiting for an answer: this is it.
+  const asked = p.direction === 'out' && await db.prepare(`UPDATE captures SET status = 'payment' WHERE id =
+    (SELECT id FROM captures WHERE user_id = ? AND status = 'ask' AND created_at BETWEEN ? AND ? ORDER BY ABS(julianday(created_at) - julianday(?)) LIMIT 1) RETURNING created_at`)
+    .bind(uid, ...around, at).first();
+  const r = await db.prepare(`INSERT INTO transactions (amount, direction, payee, day, at, source, ref, user_id)
+    VALUES (?, ?, ?, ?, ?, 'gmail', ?, ?) ON CONFLICT (user_id, ref) DO NOTHING`).bind(p.amount, p.direction, p.payee, toDay(sent), asked?.created_at ?? at, ref, uid).run();
+  return r.meta.changes ? { id: r.meta.last_row_id, fresh: true } : null;
 }

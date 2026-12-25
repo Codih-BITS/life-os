@@ -168,6 +168,38 @@ try {
   assert.equal(await left(940), 6000, 'the first payment of a new week, out of ₹1,000');
   assert.equal(await left(1000), 'balance');
 
+  // FamPay's emails: exact, and counted once with what the phone said
+  const mail = (...payments) => fetch(U + '/ingest/gmail', { method: 'POST', headers: { Authorization: 'Bearer dev-ingest-token', 'Content-Type': 'application/json' }, body: JSON.stringify({ payments }) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
+  const receipt = (id, amount, to, ago = 0) => ({ id, date: new Date(Date.now() - ago * 60000).toISOString(), text: `You paid ₹${amount} to ${to}` });
+  const rows = async (...ids) => (await api('GET', 'state')).transactions.filter((t) => ids.includes(t.payee)).map((t) => [t.payee, t.amount, t.category]).sort();
+  const count = async () => (await api('GET', 'state')).transactions.length;
+  await api('PATCH', 'settings', { budget: null, weeklyLimit: null });
+  for (const t of (await api('GET', 'state')).transactions) await api('DELETE', 'transactions/' + t.id); // too recent: these emails would be taken for them
+  inbox = [];
+  assert.deepEqual(await mail(receipt('r1', 60, 'Email Cafe', 30)), { status: 200, added: 0, payments: 1 });
+  assert.equal((await mail(receipt('r1', 60, 'Email Cafe', 30))).payments, 0, 'the same email twice'); assert.deepEqual(await rows('Email Cafe'), [['Email Cafe', 6000, null]]);
+  for (let i = 0; i < 40 && !inbox.some((m) => m.to === '/amount'); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(inbox.filter((m) => m.to === '/amount').map((m) => [m.title, m.body]), [['What was ₹60 for?', 'Paid to Email Cafe']]);
+  // the phone could not say how much, and its question is still open
+  assert.equal(await left(2000), 'ask'); assert.equal((await mail(receipt('r2', 35, 'Second Cafe'))).payments, 1);
+  assert.deepEqual([await unknown(), await rows('Second Cafe')], [[], [['Second Cafe', 3500, null]]]);
+  // the phone worked it out, but a missed payment was in it, and it has a label already
+  assert.equal(await left(1900), 10000);
+  const guess = (await api('GET', 'state')).transactions.find((t) => t.amount === 10000); await api('PATCH', 'transactions/' + guess.id, { label: 'Fun' });
+  await mail(receipt('r3', 90, 'Third Cafe')); assert.deepEqual(await rows('Third Cafe'), [['Third Cafe', 9000, 'Fun']]);
+  // the person had filled in about how much it was
+  assert.equal(await left(5000), 'ask', 'more than before, so a new week');
+  await api('POST', 'transactions', { capture: (await unknown())[0].id, amount: 5000, direction: 'out', category: 'Food', note: 'about fifty', day: inDays(0) });
+  await mail(receipt('r4', 52, 'Fourth Cafe')); assert.deepEqual(await rows('Fourth Cafe'), [['Fourth Cafe', 5200, 'Food']]);
+  assert.equal(await count(), 4);
+  // the email came first
+  await mail(receipt('r5', 25, 'Fifth Cafe')); assert.equal(await left(4975), 'balance'); assert.equal(await count(), 5);
+  await mail(receipt('r6', 12, 'Sixth Cafe')); assert.equal(await left(9000), 'balance', 'also in a new week'); assert.equal(await count(), 6); assert.deepEqual(await unknown(), []);
+  assert.equal((await pay('You paid ₹12 to Sixth Cafe')).status, 'repeat');
+  assert.equal((await mail({ id: 'r7', date: 'x', text: 'You paid ₹5 to A' }, { id: 'r8', date: new Date().toISOString(), text: 'Payment of ₹5 to A failed' }, null)).payments, 0);
+  assert.equal((await mail(...Array(21).fill(receipt('r9', 1, 'A')))).status, 400);
+  assert.ok((await api('GET', 'connections')).lastEmail);
+
   // what the privacy page promises about messages from the phone
   for (const text of ['OTP 482910 for your payment of ₹500', 'Use verification code 482910 for your purchase of ₹500', '₹500: your one-time password is 482910']) assert.equal((await pay(text)).status, 'ignored', text);
   const kept = async () => (await api('GET', 'state')).lastCapture !== null;

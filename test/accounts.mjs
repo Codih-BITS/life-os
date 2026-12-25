@@ -17,7 +17,7 @@ const google = createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json').end(JSON.stringify({ id_token: `x.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.x` }));
 }).listen(G);
 
-const start = (signups) => server.start({ SIGNUPS: signups, GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 's',
+const start = (signups) => server.start({ SIGNUPS: signups, GMAIL_APP: 'https://script.example/exec', GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 's',
   TEST_PUSH_HOST: `localhost:${G}`, GOOGLE_AUTH_URL: `http://localhost:${G}/auth`, GOOGLE_TOKEN_URL: `http://localhost:${G}/token` });
 const jarOf = (res, jar = {}) => { for (const c of res.headers.getSetCookie()) { const [k, ...v] = c.split(';')[0].split('='); jar[k] = v.join('='); } return jar; };
 const cookies = (jar) => Object.entries(jar).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join('; ');
@@ -78,6 +78,14 @@ try {
   const daysAgo = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
   for (const n of [33, 63, 94]) assert.equal((await alice.api('POST', 'transactions', { ...tx, day: daysAgo(n), payee: 'Secret club', category: 'Fun' })).status, 200);
   assert.equal((await ingest(alice.token, 'gmail', mail('m1'))).added, 1);
+  // "Connect Gmail": the code in the link is swapped for this person's token, and nothing else is accepted
+  const swap = async (code) => { const r = await fetch(U + '/ingest/gmail/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) }); return [r.status, (await r.json()).token]; };
+  const made = await alice.api('POST', 'gmail-link'), to = new URL(made.url), linkCode = to.searchParams.get('code');
+  assert.deepEqual([to.origin + to.pathname, to.searchParams.get('site')], ['https://script.example/exec', U]);
+  assert.ok(!to.href.includes(alice.token));
+  assert.deepEqual(await swap(linkCode), [200, alice.token]);
+  for (const wrong of [linkCode + 'x', alice.token, '', null]) assert.deepEqual(await swap(wrong), [401, undefined]);
+  assert.equal((await ingest(linkCode, 'payment', 'Paid ₹5 to X')).code, 401, 'the code itself cannot add anything');
   assert.equal((await ingest(alice.token, 'payment', 'Paid ₹77 to Shop. UPI Ref No 612345678901')).status, 'payment');
   assert.equal((await ingest(alice.token, 'payment', '₹500 left this week')).status, 'ask');
   const link = [{ url: 'https://links.example/secret', title: 'secret link', tag: 'secret', added: 1 }];

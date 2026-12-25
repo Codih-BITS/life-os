@@ -9,14 +9,31 @@ import { pictureOf } from './reader.js';
 
 const copyRow = (text) => h('div', { class: 'copy' }, h('code', { tabindex: '0' }, text), copyButton(() => text));
 
+const when = (at) => new Date(at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+
+async function connectGmail(e) {
+  const button = e.currentTarget;
+  button.disabled = true;
+  try { location.href = (await call('POST', 'gmail-link')).url; } catch (x) { toast(x.message); }
+  button.disabled = false;
+}
+
 export function connectPage(signOut) {
-  const remind = h('div', { class: 'stack' }), phone = h('ol', { class: 'steps' }), byHand = h('ol', { class: 'steps' }), gmail = h('div', { class: 'copy' }), account = h('div', { class: 'actions' }), college = h('div', { class: 'stack' }), share = h('div', {});
-  Promise.all([call('GET', 'connections'), fetch('/gmail-script.txt').then((r) => r.text())]).then(([{ token, owner, linked, google, pushKey, remindHour, calendar, feeds }, script]) => {
+  const remind = h('div', { class: 'stack' }), phone = h('ol', { class: 'steps' }), byHand = h('ol', { class: 'steps' }), gmail = h('div', { class: 'copy' }), account = h('div', { class: 'actions' }), college = h('div', { class: 'stack' }), share = h('div', {}), mailed = h('p', { class: 'muted', hidden: true });
+  const copyName = h('summary', {}, 'Set up Gmail'), copyIt = h('details', {}, copyName, h('ol', { class: 'steps' },
+    h('li', {}, 'Open ', h('a', { href: 'https://script.google.com/home/projects/create', target: '_blank', rel: 'noopener' }, 'a new Apps Script project'), ' in the Google account that gets FamPay’s emails or your deadline emails. This is easiest on a computer.'),
+    h('li', {}, 'Replace what is there with this script and save. It contains your private token, so don’t share it. To leave out payments or deadlines, change true to false at the top.', gmail),
+    h('li', {}, 'Choose the function “start”, press Run, and approve access. Google warns that it hasn’t verified the app, because the script is your own: choose Advanced, then “Go to” the project.')));
+  const oneTap = h('div', { class: 'stack tight', hidden: true }, h('div', {}, h('button', { class: 'primary', onclick: connectGmail }, 'Connect Gmail')),
+    h('p', { class: 'small muted' }, 'Choose the Gmail that gets FamPay’s emails and approve. Google warns that it hasn’t verified LIFE OS yet: choose Advanced, then “Go to”. LIFE OS can read emails there, but never change, send or delete them.'));
+  Promise.all([call('GET', 'connections'), fetch('/gmail-script.txt').then((r) => r.text())]).then(([{ token, owner, linked, google, pushKey, remindHour, calendar, feeds, lastEmail, gmailApp }, script]) => {
+    oneTap.hidden = !gmailApp; copyName.textContent = gmailApp ? 'Or copy the script yourself' : 'Set up Gmail';
     reminders(remind, pushKey, remindHour);
     phone.append(...phoneSteps(token)); byHand.append(...phoneByHand(token));
     const code = script.replace('__ORIGIN__', location.origin).replace('__TOKEN__', token);
     gmail.append(h('pre', { tabindex: '0', 'aria-label': 'Gmail script' }, code), copyButton(() => code));
     calendars(college, feeds);
+    if (lastEmail) { mailed.textContent = `Last payment from your email: ${when(lastEmail)}`; mailed.hidden = false; }
     share.append(copyRow(calendar));
     account.append(...[
       google && !linked && h('a', { class: 'button', href: '/auth/google?link=1' }, 'Link my Google account'),
@@ -25,7 +42,7 @@ export function connectPage(signOut) {
       h('button', { onclick: () => logOut(signOut) }, 'Log out'),
       !owner && h('button', { class: 'danger', onclick: () => deleteAccount(signOut) }, 'Delete my account')].filter(Boolean));
   }).catch((e) => toast(e.message));
-  const last = S.lastCapture && new Date(S.lastCapture).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+  const last = S.lastCapture && when(S.lastCapture);
   const say = (text) => h('p', { class: 'muted' }, text);
   return [
     hero('quiet', h('h1', {}, 'Connect'), h('p', { class: 'over' }, 'Let LIFE OS fill itself in, from your phone, your college site and your email.')),
@@ -33,6 +50,7 @@ export function connectPage(signOut) {
     tile('choice', 'bell', 'Reminders', null, remind),
     tile('money', 'phone', 'FamPay payments', null,
       say(last ? `Last message from your phone: ${last}` : 'Nothing received from your phone yet. Setting it up takes about 5 minutes on Android.'),
+      say('Your phone only hears what is left of your weekly limit. If FamPay has no weekly limit for you, or you have an iPhone, set up Gmail on this page. You can use both: each payment is counted once.'),
       h('details', {}, h('summary', {}, 'Set up your phone'), phone,
         h('details', {}, h('summary', {}, 'Import didn’t work? Make the macro by hand'), byHand))),
     tile('quiet last-on-phone', 'look', 'Light or dark', null, lookPicker(), h('p', { class: 'small muted' }, 'This changes how LIFE OS looks on this device only. Automatic follows the device’s own setting.')),
@@ -40,12 +58,9 @@ export function connectPage(signOut) {
     h('div', { class: 'stack wide' },
     tile('plan', 'college', 'Deadlines from your college site', null,
       say('Moodle, Canvas and most course sites give out a calendar link. Paste it here and their deadlines line up with yours, kept up to date.'), college),
-    tile('plan', 'mail', 'Deadlines from Gmail', null,
-      h('p', { class: 'muted' }, 'A small script in your own Google account looks for deadlines every hour. You approve each one before it is added.'),
-      h('details', {}, h('summary', {}, 'Set up Gmail'), h('ol', { class: 'steps' },
-        h('li', {}, 'Open ', h('a', { href: 'https://script.google.com/home/projects/create', target: '_blank', rel: 'noopener' }, 'a new Apps Script project'), ' in the Google account that gets your deadline emails.'),
-        h('li', {}, 'Replace what is there with this script and save. It contains your private token, so don’t share it.', gmail),
-        h('li', {}, 'Choose the function “start”, press Run, and approve access.')))),
+    tile('plan', 'mail', 'Payments and deadlines from Gmail', null, mailed,
+      say('A small script that runs as you in Google looks for FamPay’s receipts every 5 minutes, and for deadlines every hour. You approve each deadline before it is added.'),
+      oneTap, copyIt),
     tile('plan', 'calendar', 'See your deadlines in Google Calendar', null,
       say('In Google Calendar on a computer, choose Other calendars, +, From URL, and paste this link. Google checks it a few times a day. Anyone with the link can see your deadlines.'), share),
     h('div', { class: 'wide-only' }, tile('mind', 'laptop', 'Save from your laptop’s browser', null,
