@@ -23,6 +23,17 @@ export async function ingest(request, env, url, ctx) {
   throw new HttpError(404, 'Not found.');
 }
 
+const OTP = /\botp\b|\bone[- ]time (?:password|passcode|code|pin)\b|\bverification code\b/i;
+
+/** What is only useful for a short while. The privacy page promises these times. */
+export async function forgetOld(db, now) {
+  await db.prepare('DELETE FROM login_failures WHERE at < ?').bind(new Date(now - 15 * 60000).toISOString()).run();
+  // Once a day, at 3 am in India, because it reads every row
+  if (now.getUTCHours() === 21 && now.getUTCMinutes() >= 30 && now.getUTCMinutes() < 40) {
+    await db.prepare('DELETE FROM captures WHERE created_at < ?').bind(new Date(now - 30 * 864e5).toISOString()).run();
+  }
+}
+
 /** Returns what the message was, with the id of the payment if it was one. */
 async function ingestPayment(request, db, { id: uid, weekly_limit: weeklyLimit }) {
   const raw = (await request.text()).trim().slice(0, 2000);
@@ -34,12 +45,11 @@ async function ingestPayment(request, db, { id: uid, weekly_limit: weeklyLimit }
   if (n >= MOST_A_DAY) throw new HttpError(429, 'Too many messages in one day.');
   const log = (status, txId = null) =>
     db.prepare('INSERT INTO captures (raw, status, tx_id, created_at, user_id) VALUES (?, ?, ?, ?, ?)').bind(raw, status, txId, at, uid).run();
-  // Forwarded messages are only useful for a short while, so they are not kept.
-  await db.prepare('DELETE FROM captures WHERE user_id = ? AND created_at < ?').bind(uid, new Date(now - 30 * 864e5).toISOString()).run();
 
   // Anything without an amount of money may be a private chat or alert: note that it came, never its text.
   // Our own question about a payment also mentions money, and reading it back would go round in circles.
-  if (!/₹|\brs\.?\s*\d|\binr\b/i.test(raw) || /What was ₹[\d,.]+ for\?/.test(raw)) {
+  // One-time passwords often come with an amount. They are nobody's business.
+  if (OTP.test(raw) || !/₹|\brs\.?\s*\d|\binr\b/i.test(raw) || /What was ₹[\d,.]+ for\?/.test(raw)) {
     await db.prepare("INSERT INTO captures (raw, status, created_at, user_id) VALUES ('', 'ignored', ?, ?)").bind(at, uid).run();
     return { status: 'ignored' };
   }

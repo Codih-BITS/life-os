@@ -157,6 +157,14 @@ try {
   assert.equal(await left(700), 25000);
   assert.equal(await left(940), 6000, 'the first payment of a new week, out of ₹1,000');
   assert.equal(await left(1000), 'balance');
+
+  // what the privacy page promises about messages from the phone
+  for (const text of ['OTP 482910 for your payment of ₹500', 'Use verification code 482910 for your purchase of ₹500', '₹500: your one-time password is 482910']) assert.equal((await pay(text)).status, 'ignored', text);
+  const kept = async () => (await api('GET', 'state')).lastCapture !== null;
+  const night = (days) => new Date(new Date(Date.now() + days * 24 * HOUR).setUTCHours(21, 30, 0, 0)).getTime();
+  await clockTick(night(28)); assert.equal(await kept(), true);
+  await clockTick(night(32)); assert.equal(await kept(), false, 'gone after 30 days, even if the phone never sends anything again');
+  assert.ok((await api('GET', 'state')).transactions, 'payments stay');
   console.log('All reminder checks passed.');
 } catch (e) { console.error(e); process.exitCode = 1; } finally {
   service.close(); service.closeAllConnections();
