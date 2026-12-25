@@ -1,6 +1,6 @@
 // Tests everything, backs up the live data if the database is changing, publishes, then checks the live site.
 import { exec, execSync } from 'node:child_process';
-import { mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { addMissingSecrets } from './secrets.mjs';
 
@@ -25,6 +25,12 @@ await Promise.all([1, 2].map(async () => {
 }));
 if (broken.length) fail(broken.map((r) => (r.reason.stdout + r.reason.stderr).slice(-3000)).join('\n') + '\nNothing was published.');
 if (onlyTest) process.exit(0);
+
+// Backups hold people's data. The privacy page says that they go after 30 days, at the next update.
+for (const f of existsSync('backups') ? readdirSync('backups') : []) {
+  const day = /^(\d{4}-\d\d-\d\d)-\d\d-\d\d\.sql$/.exec(f)?.[1];
+  if (day && Date.now() - Date.parse(day) > 30 * 864e5) { rmSync('backups/' + f); console.log(`Deleted a backup older than 30 days: ${f}`); }
+}
 
 const ask = async (sql) => JSON.parse(await wrangler(`d1 execute life-os --remote --json --command "${sql}"`))[0].results;
 /** How many rows there are in each table. */

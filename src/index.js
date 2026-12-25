@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { calendarUser, finishGoogle, startGoogle } from './auth.js';
 import { calendarFile, syncNext } from './calendar.js';
 import { HttpError, json, limit } from './http.js';
-import { ingest } from './ingest.js';
+import { forgetOld, ingest } from './ingest.js';
 import { readSome } from './reading.js';
 import { remind } from './reminders.js';
 
@@ -38,7 +38,8 @@ export default {
   },
   async scheduled(event, env) {
     const now = new Date(event.scheduledTime);
-    await syncNext(env, now); // first, so a reminder uses the latest dates
+    await forgetOld(env.DB, now).catch((e) => console.error('Old messages were not deleted:', e)); // must not stop the reminders
+    await syncNext(env, now); // before those, so a reminder uses the latest dates
     await remind(env, now);
     await readSome(env);
   },
