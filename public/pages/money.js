@@ -198,6 +198,6 @@ export function ask(skipped = new Set()) {
     field('Note (optional)', note),
     h('div', { class: 'stack' }, h('p', { class: 'small muted', id: 'tap' }, 'Tap a category to save.'),
       h('div', { class: 'choices' }, h('div', { class: 'group', role: 'group', 'aria-labelledby': 'tap' }, order.map((c) => h('button', { type: 'button', class: c === usual && 'primary', onclick: () => save(c) }, icon(c), c))),
-        h('button', { type: 'button', class: 'plain', onclick: () => ask(new Set([...skipped, t.key])) }, 'Ask me later'),
-        amount && h('button', { type: 'button', class: 'plain', onclick: () => answer(() => call('POST', 'transactions', { capture: t.id, none: true })) }, 'It wasn’t a payment'))));
+        h('button', { type: 'button', class: 'plain', onclick: () => ask(new Set([...skipped, t.key])) }, 'Ask me later'))),
+    amount && h('div', { class: 'actions' }, h('button', { type: 'button', onclick: () => answer(() => call('POST', 'transactions', { capture: t.id, none: true })) }, 'It wasn’t a payment')));
 }
