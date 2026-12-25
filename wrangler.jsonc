@@ -7,9 +7,9 @@
 	"ai": {
 		"binding": "AI"
 	},
-	// "open" lets anyone create an account. Read "Before opening sign-ups" in README.md first.
+	// "open" lets anyone create an account. "closed" stops new ones; people who already joined can still log in.
 	"vars": {
-		"SIGNUPS": "closed"
+		"SIGNUPS": "open"
 	},
 	// Looks for reminders to send
 	"triggers": {
