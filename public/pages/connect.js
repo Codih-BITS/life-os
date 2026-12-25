@@ -10,10 +10,10 @@ import { pictureOf } from './reader.js';
 const copyRow = (text) => h('div', { class: 'copy' }, h('code', { tabindex: '0' }, text), copyButton(() => text));
 
 export function connectPage(signOut) {
-  const remind = h('div', { class: 'stack' }), phone = h('ol', { class: 'steps' }), gmail = h('div', { class: 'copy' }), account = h('div', { class: 'actions' }), college = h('div', { class: 'stack' }), share = h('div', {});
+  const remind = h('div', { class: 'stack' }), phone = h('ol', { class: 'steps' }), byHand = h('ol', { class: 'steps' }), gmail = h('div', { class: 'copy' }), account = h('div', { class: 'actions' }), college = h('div', { class: 'stack' }), share = h('div', {});
   Promise.all([call('GET', 'connections'), fetch('/gmail-script.txt').then((r) => r.text())]).then(([{ token, owner, linked, google, pushKey, remindHour, calendar, feeds }, script]) => {
     reminders(remind, pushKey, remindHour);
-    phone.append(...phoneSteps(token));
+    phone.append(...phoneSteps(token)); byHand.append(...phoneByHand(token));
     const code = script.replace('__ORIGIN__', location.origin).replace('__TOKEN__', token);
     gmail.append(h('pre', { tabindex: '0', 'aria-label': 'Gmail script' }, code), copyButton(() => code));
     calendars(college, feeds);
@@ -33,7 +33,8 @@ export function connectPage(signOut) {
     tile('choice', 'bell', 'Reminders', null, remind),
     tile('money', 'phone', 'FamPay payments', null,
       say(last ? `Last message from your phone: ${last}` : 'Nothing received from your phone yet. Setting it up takes about 5 minutes on Android.'),
-      h('details', {}, h('summary', {}, 'Set up your phone'), phone)),
+      h('details', {}, h('summary', {}, 'Set up your phone'), phone,
+        h('details', {}, h('summary', {}, 'Import didn’t work? Make the macro by hand'), byHand))),
     tile('quiet last-on-phone', 'look', 'Light or dark', null, lookPicker(), h('p', { class: 'small muted' }, 'This changes how LIFE OS looks on this device only. Automatic follows the device’s own setting.')),
     tile('quiet last-on-phone', 'person', 'Your account', null, account, h('p', { class: 'small' }, h('a', { href: '/privacy' }, 'Privacy policy')))),
     h('div', { class: 'stack wide' },
@@ -80,13 +81,30 @@ const saver = () => `javascript:void open('${location.origin}/?share_title='+enc
 
 const phoneSteps = (token) => [
   h('li', {}, 'Turn on reminders above, on this phone. That is how LIFE OS asks what each payment was for.'),
-  h('li', {}, 'Install MacroDroid from the Play Store and create a new macro.'),
+  h('li', {}, 'Install MacroDroid from the Play Store and open it once.'),
+  h('li', {}, 'Download this macro. It contains your private token, so don’t share it.', h('div', { class: 'actions' }, h('button', { onclick: () => downloadMacro(token) }, 'Download macro'))),
+  h('li', {}, 'Open the downloaded file with MacroDroid and save the macro. If your phone doesn’t offer MacroDroid, open Export/Import inside MacroDroid and choose the file there.'),
+  h('li', {}, 'Make sure the macro is switched on. Allow MacroDroid notification access, and turn off battery optimisation for it.'),
+  h('li', {}, 'Without reminders, add an action to the macro: Open Website, with this address. It needs the “display over other apps” permission.', copyRow(location.origin + '/#ask')),
+];
+
+const downloadMacro = async (token) => {
+  try {
+    const { famPayMacro } = await import('../shared/macro.js');
+    // Not as JSON, or Chrome on Android may add .json to the name
+    h('a', { href: URL.createObjectURL(new Blob([famPayMacro(location.origin, token)], { type: 'application/octet-stream' })), download: 'FamPay-to-LIFE-OS.macro' }).click();
+    toast('Macro downloaded');
+  } catch { toast('The macro could not be downloaded. Check your connection.'); }
+};
+
+/** For when the ready-made macro cannot be imported. */
+const phoneByHand = (token) => [
+  h('li', {}, 'In MacroDroid, create a new macro.'),
   h('li', {}, 'Trigger: Notification, then Notification Received. Choose “Select applications” and tick only FamApp.'),
   h('li', {}, 'Action: HTTP Request. Method POST, content type text/plain. URL:', copyRow(location.origin + '/ingest/payment')),
   h('li', {}, 'Add a header named Authorization with this value:', copyRow('Bearer ' + token)),
   h('li', {}, 'In the request body, use the “…” button to insert the notification title, then a new line, then the notification text.'),
-  h('li', {}, 'Allow MacroDroid notification access, and turn off battery optimisation for it.'),
-  h('li', {}, 'Without reminders, add a second action instead: Open Website, with this address. It needs the “display over other apps” permission.', copyRow(location.origin + '/#ask')),
+  h('li', {}, 'Save it, and go on with the last steps above.'),
 ];
 
 /** Calendar links already added, and a box for another. */
