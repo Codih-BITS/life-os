@@ -11,7 +11,8 @@
 	"vars": {
 		"SIGNUPS": "open",
 		// The address of the page behind "Connect Gmail" (gmail-app/README.md). While this is empty, people copy the script themselves.
-		"GMAIL_APP": "https://script.google.com/macros/s/AKfycbxlUGYFRJ6zwkWjEXB_rryXCl9bVT8Rpcyulp7fOH3vSJAuLiTI7c0w_utAcO4CNledbQ/exec"
+		// The "a/~/" in it matters: without that, Google often shows an error to people signed in to several accounts.
+		"GMAIL_APP": "https://script.google.com/a/~/macros/s/AKfycbxlUGYFRJ6zwkWjEXB_rryXCl9bVT8Rpcyulp7fOH3vSJAuLiTI7c0w_utAcO4CNledbQ/exec"
 	},
 	// Looks for reminders to send
 	"triggers": {
