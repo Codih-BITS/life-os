@@ -98,5 +98,5 @@ function gettingStarted() {
   return h('section', {}, h('h2', {}, 'Start here'), h('ul', { class: 'thirds' },
     step('plan', 'deadlines', 'Add your next deadline', 'Type it in plain words, like “OS quiz friday 10am”', 'deadlines'),
     step('mind', 'memory', 'Save something worth remembering', 'A link, a note or an idea you’ll want to find later', 'memory'),
-    step('money', 'phone', 'Track your payments', 'Connect your Android phone, or add them by hand under Money', 'connect')));
+    step('money', 'phone', 'Track your payments', 'Connect FamPay, or add them by hand under Money', 'connect')));
 }

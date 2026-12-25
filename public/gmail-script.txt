@@ -1,18 +1,58 @@
-// LIFE OS: finds deadlines in your Gmail and sends them to your dashboard for review.
-// Only the subject, sender, and the lines that mention a deadline leave Gmail.
+// LIFE OS: finds FamPay's receipts and deadlines in your Gmail and sends them to your dashboard.
+// Only these leave Gmail: the line of a receipt that says what was paid, and of other emails the subject, the sender and the lines that mention a deadline.
+// To leave one of the two out, change true to false.
+const PAYMENTS = true;
+const DEADLINES = true;
+
 const URL = '__ORIGIN__/ingest/gmail';
 const TOKEN = '__TOKEN__';
 const WORDS = 'deadline "due date" "due on" "due by" "last date" "last day" submission submit registration register apply closes closing "on or before" "latest by" expires';
 const CUE = /deadline|\bdue\b|last da(te|y)|submi(t|ssion)|regist(er|ration)|\bapply\b|clos(es?|ing)|on or before|no later than|latest by|expires?/i;
+const PAID = /\b(paid|sent|received|debited|credited|spent|transferred|added|refund(ed)?|payment)\b/i;
 
-// Run this once. It checks the last 14 days, then repeats every hour.
+// Run this once. It checks what is already there, then new payments every 5 minutes and deadlines every hour.
 function start() {
   ScriptApp.getProjectTriggers().forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('sync').timeBased().everyHours(1).create();
-  scan(14);
+  if (PAYMENTS) {
+    ScriptApp.newTrigger('payments').timeBased().everyMinutes(5).create();
+    payments();
+  }
+  if (DEADLINES) {
+    ScriptApp.newTrigger('sync').timeBased().everyHours(1).create();
+    scan(14);
+  }
 }
 
 function sync() { scan(2); }
+
+function payments() {
+  const store = PropertiesService.getScriptProperties(), started = Date.now();
+  // From an hour before the last check, because an email can turn up late. Those already sent are remembered.
+  const since = Number(store.getProperty('checked') || started) - 36e5;
+  const sent = JSON.parse(store.getProperty('sent') || '[]');
+  const found = [];
+  GmailApp.search('from:famapp.in newer_than:2d', 0, 50).forEach((thread) => {
+    if (thread.getLastMessageDate().getTime() < since) return;
+    thread.getMessages().forEach((m) => {
+      if (m.getDate().getTime() < since || sent.includes(m.getId()) || !/@([\w-]+\.)*famapp\.in>?\s*$/i.test(m.getFrom())) return;
+      const text = receipt(m);
+      if (text) found.push({ id: m.getId(), date: m.getDate().toISOString(), text });
+    });
+  });
+  found.sort((a, b) => (a.date < b.date ? -1 : 1));
+  send('payments', found);
+  store.setProperties({ checked: String(started), sent: JSON.stringify(sent.concat(found.map((p) => p.id)).slice(-200)) });
+  console.log('New payments: ' + found.length);
+}
+
+// The sentences that say what was paid, without your balance.
+function receipt(m) {
+  return [m.getSubject()].concat(m.getPlainBody().split(/\n\s*\n|(?<=\w{3}[.!?])\s+/))
+    .map((s) => s.replace(/\s+/g, ' ').trim().replace(/^(hey|hi|hello|dear)\b[^,]*,\s*/i, '')
+      .replace(/[,;]?\s*(and )?(your )?((updated|available|current|remaining|new) )*balance\b.*$/i, ''))
+    .filter((s) => /₹|\brs\b|\binr\b/i.test(s) && PAID.test(s))
+    .slice(0, 2).join('\n').slice(0, 500);
+}
 
 function scan(days) {
   const since = Date.now() - days * 864e5;
@@ -28,11 +68,15 @@ function scan(days) {
       text: keep.join('\n').slice(0, 5000), link: thread.getPermalink(),
     });
   }));
-  for (let i = 0; i < messages.length; i += 20) {
+  send('messages', messages);
+  console.log('Emails that may have a deadline: ' + messages.length);
+}
+
+function send(name, list) {
+  for (let i = 0; i < list.length; i += 20) {
     UrlFetchApp.fetch(URL, {
       method: 'post', contentType: 'application/json', headers: { Authorization: 'Bearer ' + TOKEN },
-      payload: JSON.stringify({ messages: messages.slice(i, i + 20) }),
+      payload: JSON.stringify({ [name]: list.slice(i, i + 20) }),
     });
   }
-  console.log('Checked ' + messages.length + ' emails.');
 }
