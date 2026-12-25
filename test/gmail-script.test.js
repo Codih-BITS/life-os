@@ -30,6 +30,26 @@ test('a receipt is sent once, without the balance or the greeting', () => {
   g.run('payments'); g.run('start');
   assert.equal(g.sent().length, 1); assert.equal(g.triggers.length, 2, 'running it again does not add to the timers');
 });
+test('a receipt laid out over several lines keeps its amount and who was paid', () => {
+  const layouts = [
+    'Hey Some One,\nYou have successfully paid\n\n₹1.00\nto Asha Rao',
+    'Hey Some One,\r\nYou have successfully paid\r\n\r\n*₹1.00*\r\nto *Asha Rao*\r\nTransaction ID\r\nFMPIB99999999\r\nUpdated balance\r\n₹9.99\r\n',
+    '[image: FamApp] <https://famapp.in/x>\n\nHey Some One,\n\nYou have successfully paid\n\n\u200c ₹1.00\n\nto\n\nAsha Rao\n\nPaid on 25 Dec\n\nYour balance is ₹9.99',
+  ];
+  for (const body of layouts) {
+    const g = gmail([{ id: 'r', ago: 1, subject: 'Your payment of ₹1.00 is successful', body }]); g.run('payments');
+    const text = g.sent()[0].text;
+    assert.equal(text, 'Your payment of ₹1.00 is successful\nYou have successfully paid ₹1.00 to Asha Rao');
+    const p = parsePayment(text); assert.deepEqual([p.amount, p.direction, p.payee], [100, 'out', 'Asha Rao']);
+  }
+  const g = gmail([{ id: 'r', ago: 1, subject: 'You received ₹5.00', body: 'Hey Some One,\nYou have successfully received\n\n₹5.00\nfrom Asha Rao' }]); g.run('payments');
+  const p = parsePayment(g.sent()[0].text); assert.deepEqual([p.amount, p.direction, p.payee], [500, 'in', 'Asha Rao']);
+});
+test('a sentence that Gmail wrapped stays whole', () => {
+  const g = gmail([{ ...RECEIPT, body: 'You have successfully paid ₹60.00 to The Old Campus Cafe And Bakery\nHouse at 06:29 PM IST, 27 August 2026. Your updated balance is ₹9.99.' }]); g.run('payments');
+  assert.equal(parsePayment(g.sent()[0].text.split('\n')[1]).payee, 'The Old Campus Cafe And Bakery House');
+  assert.ok(!g.sent()[0].text.includes('9.99'));
+});
 test('what is not a receipt stays in Gmail', () => {
   const g = gmail([{ ...RECEIPT, id: 'b', from: 'FamApp famapp.in <x@evil.example>' }, { ...RECEIPT, id: 'c', from: 'x@notfamapp.in' }, { ...RECEIPT, id: 'd', ago: 90 },
     { id: 'e', ago: 1, subject: 'New card designs', body: 'Have a look.\n\nYour balance is ₹12.' }]);

@@ -47,7 +47,14 @@ function payments() {
 
 // The sentences that say what was paid, without your balance.
 function receipt(m) {
-  return [m.getSubject()].concat(m.getPlainBody().split(/\n\s*\n|(?<=\w{3}[.!?])\s+/))
+  const body = m.getPlainBody()
+    // Pictures, links, bold marks and invisible characters.
+    .replace(/\r|\*|\[image:[^\]]*\]|<https?:[^>]*>|[\u00ad\u034f\u200b-\u200f\u2060\ufeff]/gi, '')
+    // A sentence can be cut over several lines: "You have successfully paid", "₹60", "to Campus Cafe".
+    .replace(/(.{60,})\n(?=\S)/g, '$1 ')
+    .replace(/\s*\n\s*(?=₹|(rs|inr|to|from)\b)/gi, ' ')
+    .replace(/(₹|\b(to|from))\s*\n\s*/gi, '$1 ');
+  return [m.getSubject()].concat(body.split(/\n+|(?<=\w{3}[.!?])\s+/))
     .map((s) => s.replace(/\s+/g, ' ').trim().replace(/^(hey|hi|hello|dear)\b[^,]*,\s*/i, '')
       .replace(/[,;]?\s*(and )?(your )?((updated|available|current|remaining|new) )*balance\b.*$/i, ''))
     .filter((s) => /₹|\brs\b|\binr\b/i.test(s) && PAID.test(s))
