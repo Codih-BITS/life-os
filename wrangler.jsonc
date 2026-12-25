@@ -11,7 +11,7 @@
 	"vars": {
 		"SIGNUPS": "open",
 		// The address of the page behind "Connect Gmail" (gmail-app/README.md). While this is empty, people copy the script themselves.
-		"GMAIL_APP": ""
+		"GMAIL_APP": "https://script.google.com/macros/s/AKfycbxlUGYFRJ6zwkWjEXB_rryXCl9bVT8Rpcyulp7fOH3vSJAuLiTI7c0w_utAcO4CNledbQ/exec"
 	},
 	// Looks for reminders to send
 	"triggers": {
