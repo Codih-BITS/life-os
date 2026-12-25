@@ -80,12 +80,11 @@ async function download(button) {
 const saver = () => `javascript:void open('${location.origin}/?share_title='+encodeURIComponent(document.title)+'&share_text='+encodeURIComponent(String(getSelection()).slice(0,2000))+'&share_url='+encodeURIComponent(location.href))`;
 
 const phoneSteps = (token) => [
-  h('li', {}, 'Turn on reminders above, on this phone. That is how LIFE OS asks what each payment was for.'),
   h('li', {}, 'Install MacroDroid from the Play Store and open it once.'),
   h('li', {}, 'Download this macro. It contains your private token, so don’t share it.', h('div', { class: 'actions' }, h('button', { onclick: () => downloadMacro(token) }, 'Download macro'))),
   h('li', {}, 'Open the downloaded file with MacroDroid and save the macro. If your phone doesn’t offer MacroDroid, open Export/Import inside MacroDroid and choose the file there.'),
   h('li', {}, 'Make sure the macro is switched on. Allow MacroDroid notification access, and turn off battery optimisation for it.'),
-  h('li', {}, 'Without reminders, add an action to the macro: Open Website, with this address. It needs the “display over other apps” permission.', copyRow(location.origin + '/#ask')),
+  h('li', {}, 'Allow MacroDroid to display over other apps. Then LIFE OS opens after a payment and asks what it was for. If you’d rather get a notification, turn on reminders above and delete the Open Website action from the macro.'),
 ];
 
 const downloadMacro = async (token) => {
@@ -104,6 +103,7 @@ const phoneByHand = (token) => [
   h('li', {}, 'Action: HTTP Request. Method POST, content type text/plain. URL:', copyRow(location.origin + '/ingest/payment')),
   h('li', {}, 'Add a header named Authorization with this value:', copyRow('Bearer ' + token)),
   h('li', {}, 'In the request body, use the “…” button to insert the notification title, then a new line, then the notification text.'),
+  h('li', {}, 'Add a second action: Open Website, with this address.', copyRow(location.origin + '/#ask')),
   h('li', {}, 'Save it, and go on with the last steps above.'),
 ];
 

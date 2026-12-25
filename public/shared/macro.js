@@ -27,5 +27,7 @@ export const famPayMacro = (origin, token) => JSON.stringify({ globalVariables: 
     saveResponseAllFilesAccessPath: '', saveResponseFileName: '', saveResponseFolderPathDisplayName: '', saveResponseFolderPathUri: '',
     saveResponseType: 0, saveResponseUseAllFilesAccess: false, saveReturnCodeToVariable: false, saveReturnHeadersToVariable: false,
     urlToOpen: origin + '/ingest/payment', useAllFilesAccess: false, useLocalFileUri: false, useStaticContentBodyFile: true,
-  } }],
+  } }, { ...step('OpenWebPageAction'), // asks what the payment was for
+    allowAnyCertificate: false, allowLinkOpenedTriggers: false, blockNextAction: false, m_disableUrlEncode: false, m_httpGet: false, m_urlToOpen: origin + '/#ask',
+  }],
 } });
