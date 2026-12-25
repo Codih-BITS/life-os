@@ -66,9 +66,9 @@ LIFE OS asks Google only for an anonymous account number, not a name or email.
 3. Run `npx wrangler secret put GOOGLE_CLIENT_ID`, then `npx wrangler secret put GOOGLE_CLIENT_SECRET`.
 4. Log in with the owner password, open Connect, and press "Link my Google account".
 
-### Before opening sign-ups
+### Sign-ups
 
-- Have someone qualified check `public/privacy.html` against India's data protection law.
-- Publish the Google consent screen.
+- Still to do: have someone qualified check `public/privacy.html` against India's data protection law.
+- Still to do: publish the Google consent screen.
 - Know that everyone shares the free daily limits: 100,000 requests, and 10,000 units of AI (reading a picture takes about 9, an answer about 12). Once the AI units are spent, pictures wait and searches match exact words only, until 5:30 AM.
-- Then set `SIGNUPS` to `"open"` in `wrangler.jsonc` and run `npm run deploy`.
+- Sign-ups have been open since 25 December 2026. To stop new ones, set `SIGNUPS` to `"closed"` in `wrangler.jsonc` and run `npm run deploy`. People who already joined can still log in.
