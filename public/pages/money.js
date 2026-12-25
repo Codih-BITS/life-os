@@ -75,13 +75,17 @@ export function comparison() {
   return h('p', { class: 'muted num' }, gap === 0 ? `The same as ${than}` : `${rupees(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than ${than}`);
 }
 
+/** Payments with something to ask about, the newest first. Those without an amount are the ones FamPay gave no way to work out. */
+export const toLabel = () => [...(S.unknown ?? []).map((c) => ({ ...c, key: 'c' + c.id, note: '' })), ...S.unlabelled.map((t) => ({ ...t, key: t.id }))].sort((a, b) => (a.at < b.at ? 1 : -1));
+export const question = (t) => (t.amount ? `What was ${rupees(t.amount)} for?` : 'How much did you pay?');
+
 export function moneyPage() {
   const out = S.transactions.filter((t) => t.direction === 'out');
   const received = total(S.transactions, 'in');
   const step = (n) => { const d = new Date(S.month + '-15T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); showMonth(d.toISOString().slice(0, 7)); };
   const days = new Map();
   for (const t of S.transactions) days.set(t.day, [...(days.get(t.day) ?? []), t]);
-  const n = S.unlabelled.length, regular = regularTile(), year = yearTile();
+  const asks = toLabel(), n = asks.length, regular = regularTile(), year = yearTile();
   return [
     hero('money', h('div', { class: 'head' }, h('div', { class: 'steps-by' },
       iconButton('left', 'Previous month', { 'data-key': 'prev', onclick: () => step(-1) }), h('h1', {}, monthName(S.month)),
@@ -92,8 +96,8 @@ export function moneyPage() {
       S.balance && S.month === S.today.slice(0, 7) && h('p', { class: 'muted num' }, `${rupees(S.balance.amount)} left this week in FamPay, as of ${moment(S.balance.at)}`),
       h('div', { class: 'chips' }, h('button', { class: 'chip', onclick: editBudget }, icon('budget'), S.budget ? 'Change budget and limits' : 'Set a budget'), h('button', { class: 'chip', onclick: chooseDownload }, icon('download'), 'Download'))),
     out.length > 0 && dayChart(out))),
-    n > 0 && h('div', { class: 'ask' }, badge('question'), h('div', { class: 'grow' }, h('p', { class: 'title' }, n === 1 ? `What was ${rupees(S.unlabelled[0].amount)} for?` : `${n} payments need a label`),
-      n === 1 && S.unlabelled[0].payee && h('p', { class: 'small muted' }, 'Paid to ' + S.unlabelled[0].payee)), h('button', { class: 'primary', onclick: () => ask() }, 'Label')),
+    n > 0 && h('div', { class: 'ask' }, badge('question'), h('div', { class: 'grow' }, h('p', { class: 'title' }, n === 1 ? question(asks[0]) : `${n} payments need a label`),
+      n === 1 && asks[0].payee && h('p', { class: 'small muted' }, 'Paid to ' + asks[0].payee)), h('button', { class: 'primary', onclick: () => ask() }, n === 1 && !asks[0].amount ? 'Add' : 'Label')),
     h('div', { class: out.length || regular || year || S.unread.length ? 'cols' : '' },
       h('div', { class: 'stack wide' }, out.length > 0 && tile('money', null, 'Where it went', null, categoryBars()), regular, year,
         S.unread.length > 0 && h('details', { class: 'tile last-on-phone' }, h('summary', {}, `Phone messages not counted as payments (${S.unread.length})`),
@@ -172,20 +176,28 @@ export function editTx(t = {}) {
 
 /** The question after every payment. One tap on a category saves it and moves to the next. */
 export function ask(skipped = new Set()) {
-  const t = S.unlabelled.find((x) => !skipped.has(x.id));
+  const t = toLabel().find((x) => !skipped.has(x.key));
   if (!t) return closeDialog();
   const usual = S.habits[t.payee];
   const order = usual ? [usual, ...CATEGORIES.filter((c) => c !== usual)] : CATEGORIES;
   const note = h('input', { value: t.note, maxlength: 200, placeholder: 'Lunch with Asha' });
-  const save = (category) => whileBusy(async () => {
-    try { await call('PATCH', 'transactions/' + t.id, { ...t, category, note: note.value }); } catch (e) { return toast(e.message); }
+  const amount = !t.amount && h('input', { type: 'number', inputmode: 'decimal', min: '0.01', step: '0.01', required: true });
+  const answer = (send) => whileBusy(async () => {
+    try { await send(); } catch (e) { return toast(e.message); }
     await refresh();
     if (dialogOpen()) ask(skipped);
   });
-  openDialog([`What was ${rupees(t.amount)} for?`, 'money'],
+  const save = (category) => {
+    if (!amount) return answer(() => call('PATCH', 'transactions/' + t.id, { ...t, category, note: note.value }));
+    if (amount.reportValidity()) answer(() => call('POST', 'transactions', { capture: t.id, amount: Math.round(Number(amount.value) * 100), direction: 'out', category, note: note.value, day: toDay(new Date(t.at)) }));
+  };
+  openDialog([question(t), 'money'],
     h('p', { class: 'muted' }, [t.payee && 'Paid to ' + t.payee, moment(t.at)].filter(Boolean).join(', ')),
+    amount && h('p', { class: 'small muted' }, 'FamPay didn’t say, and there is no earlier message this week to work it out from. Your next payments fill in by themselves.'),
+    amount && field('Amount (₹)', amount),
     field('Note (optional)', note),
     h('div', { class: 'stack' }, h('p', { class: 'small muted', id: 'tap' }, 'Tap a category to save.'),
       h('div', { class: 'choices' }, h('div', { class: 'group', role: 'group', 'aria-labelledby': 'tap' }, order.map((c) => h('button', { type: 'button', class: c === usual && 'primary', onclick: () => save(c) }, icon(c), c))),
-        h('button', { type: 'button', class: 'plain', onclick: () => ask(new Set([...skipped, t.id])) }, 'Ask me later'))));
+        h('button', { type: 'button', class: 'plain', onclick: () => ask(new Set([...skipped, t.key])) }, 'Ask me later'),
+        amount && h('button', { type: 'button', class: 'plain', onclick: () => answer(() => call('POST', 'transactions', { capture: t.id, none: true })) }, 'It wasn’t a payment'))));
 }

@@ -195,8 +195,18 @@ export async function api(request, env, url, ctx) {
 
   if (kind === 'transactions') {
     if (request.method === 'POST' && !id) {
-      return done(await db.prepare(`INSERT INTO transactions (amount, direction, payee, category, note, day, at, user_id, source)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual')`).bind(...txFields(await body(request)), now.toISOString(), uid).run());
+      const b = await body(request);
+      if (!('capture' in b)) {
+        return done(await db.prepare(`INSERT INTO transactions (amount, direction, payee, category, note, day, at, user_id, source)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual')`).bind(...txFields(b), now.toISOString(), uid).run());
+      }
+      // The answer to "How much did you pay?". Only a question still open can be answered, so a double tap cannot add it twice.
+      const open = "WHERE id = ? AND user_id = ? AND status = 'ask'", which = [Number(b.capture) || 0, uid];
+      const answer = db.prepare(`UPDATE captures SET status = ? ${open}`).bind(b.none ? 'balance' : 'payment', ...which);
+      const [first] = await db.batch(b.none ? [answer] : [db.prepare(`INSERT INTO transactions (amount, direction, payee, category, note, day, at, user_id, source)
+        SELECT ?, ?, ?, ?, ?, ?, created_at, user_id, 'manual' FROM captures ${open}`).bind(...txFields(b), ...which), answer]);
+      if (!first.meta.changes) throw new HttpError(404, 'This was already answered.');
+      return json({ ok: true });
     }
     if (request.method === 'PATCH' && id) {
       const b = await body(request);
@@ -363,7 +373,7 @@ async function state(db, url, uid) {
   const upTo = month === today.slice(0, 7) ? today.slice(8) : '31';
   const yearAgo = new Date(today.slice(0, 7) + '-01T00:00:00Z');
   yearAgo.setUTCMonth(yearAgo.getUTCMonth() - 11);
-  const [users, old, deadlines, suggestions, transactions, unlabelled, habits, captures, last, todos, decisions, previous, balance, devices, year, often, ...week] = await db.batch([
+  const [users, old, deadlines, suggestions, transactions, unlabelled, habits, captures, last, todos, decisions, previous, balance, devices, year, often, unknown, ...week] = await db.batch([
     db.prepare('SELECT budget, weekly_limit FROM users WHERE id = ?').bind(uid),
     resurfaced(db, uid, today),
     db.prepare('SELECT * FROM deadlines WHERE user_id = ? AND (done_at IS NULL OR done_at > ?) ORDER BY due_day, due_time IS NULL, due_time').bind(uid, recent),
@@ -384,6 +394,7 @@ async function state(db, url, uid) {
     db.prepare(`SELECT name, category, amount, day FROM (SELECT *, COUNT(*) OVER (PARTITION BY lower(name)) n FROM
       (SELECT CASE payee WHEN '' THEN note ELSE payee END name, category, amount, day FROM transactions WHERE user_id = ? AND direction = 'out' AND day > ?)
       WHERE name <> '' OR category = 'Subscriptions') WHERE n BETWEEN 3 AND 30 ORDER BY day DESC LIMIT 2000`).bind(uid, addDays(today, -183)),
+    db.prepare("SELECT id, created_at at FROM captures WHERE user_id = ? AND status = 'ask' AND created_at > ? ORDER BY id DESC LIMIT 3").bind(uid, new Date(Date.now() - 7 * 864e5).toISOString()),
     ...(monday ? [db.prepare("SELECT day, category, SUM(amount) spent FROM transactions WHERE user_id = ? AND direction = 'out' AND day BETWEEN ? AND ? GROUP BY day, category").bind(uid, addDays(monday, -7), addDays(monday, 6)),
       db.prepare('SELECT COUNT(*) n FROM memories WHERE user_id = ? AND created_at BETWEEN ? AND ?').bind(uid, ...[0, 7].map((n) => new Date(Date.parse(addDays(monday, n)) - IST_OFFSET).toISOString()))] : []),
   ]);
@@ -394,7 +405,7 @@ async function state(db, url, uid) {
     balance: balance.results.length ? { amount: parseBalance(balance.results[0].raw), at: balance.results[0].created_at } : null,
     year: year.results, regular: regular(often.results, today), week: monday && { monday, spending: week[0].results, saved: week[1].results[0].n }, resurface: old.results[0] ?? null,
     deadlines: deadlines.results, todos: todos.results, decisions: decisions.results, suggestions: suggestions.results,
-    transactions: transactions.results, unlabelled: unlabelled.results,
+    transactions: transactions.results, unlabelled: unlabelled.results, unknown: unknown.results,
     habits: Object.fromEntries(habits.results.map((r) => [r.payee, r.category])),
     unread: captures.results, lastCapture: last.results[0].at, reminders: devices.results[0].n > 0,
   });

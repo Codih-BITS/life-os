@@ -1,5 +1,6 @@
 // Opens every page and pop-up at three sizes, light, dark and in high contrast, and checks accessibility and layout.
 // Screenshots go to .wrangler/shots.
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { closed, day, few, shot, withBrowser } from './browser.mjs';
 import { bookmarks, png, zip } from './samples.mjs';
@@ -27,7 +28,7 @@ const faint = () => {
   }).map((el) => el.outerHTML.slice(0, 120));
 };
 const PAGES = ['overview', 'deadlines', 'todo', 'money', 'memory', 'decisions', 'connect'];
-const POPUPS = [['payment', 'money', 'button:has-text("Add payment")'], ['ask', 'money', '.ask button'], ['budget', 'money', 'button:has-text("budget and limits")'], ['download', 'money', 'main button:text-is("Download")'], ['anything', 'todo', '.plus'], ['todo', 'todo', '.row'],
+const POPUPS = [['payment', 'money', 'button:has-text("Add payment")'], ['amount', 'money', '.ask button'], ['ask', 'money', '.ask button', async (p) => { await p.click('dialog button:text-is("Ask me later")'); await p.waitForSelector('dialog:has-text("What was")'); }], ['budget', 'money', 'button:has-text("budget and limits")'], ['download', 'money', 'main button:text-is("Download")'], ['anything', 'todo', '.plus'], ['todo', 'todo', '.row'],
   ['deadline', 'deadlines', '.row:has-text("Compiler project")'], ['decision', 'decisions', 'button:has-text("New decision")', async (p) => {
     await p.getByLabel('What are you deciding?').fill('Which options pricing course to take'); await p.keyboard.press('Tab');
     await p.click('dialog details summary');
@@ -39,6 +40,7 @@ const TEXT = { large: 24, 'large-desktop': 24 }; // pixels, where 16 is usual
 for (const view of Object.values(VIEWS)) Object.assign(view, { reducedMotion: 'reduce', serviceWorkers: 'block' }); // colours are measured once everything stands still, and nothing is fetched twice
 
 await withBrowser(8793, 'appearance', async ({ api, U, open, problems, college }) => {
+  assert.equal((await (await fetch(U + '/ingest/payment', { method: 'POST', headers: { Authorization: 'Bearer dev-ingest-token' }, body: '₹900 left this week' })).json()).status, 'ask');
   await Promise.all([
     api('PATCH', 'settings', { budget: 500000, weeklyLimit: null }), api('POST', 'feeds', { url: college }),
     api('POST', 'transactions', { amount: 310000, category: 'Travel', note: 'Train home', direction: 'out', day: day(-40), payee: '' }),

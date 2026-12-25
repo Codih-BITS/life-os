@@ -78,6 +78,12 @@ export async function remind(env, now = new Date()) {
   await deliver(env, [...soon.map((d) => [d.user_id, nudge(d, at(0)), 110]), ...summaries]);
 }
 
+/** For a payment that FamPay gave no way to work out. */
+export async function askAmount(env, uid) {
+  if (!pushReady(env)) return;
+  await deliver(env, [[uid, { title: 'How much did you pay?', body: 'Tap to add the amount and what it was for', tag: 'payment-amount', url: '/#ask' }, 720]]);
+}
+
 /** "What was it for?", straight after a payment, with the two likeliest answers as buttons. */
 export async function askAbout(env, uid, id) {
   if (!pushReady(env)) return;

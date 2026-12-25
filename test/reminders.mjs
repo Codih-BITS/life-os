@@ -150,9 +150,19 @@ try {
 
   // FamPay's weekly notices
   const left = async (n) => { const r = await pay(`₹${n} left this week`); return r.amount ?? r.status; };
-  assert.equal(await left(900), 'balance', 'a starting point');
+  assert.equal((await api('POST', 'reminders', { subscription: on('amount') })).status, 200); inbox = [];
+  assert.equal(await left(900), 'ask', 'nothing to compare the first one with');
+  for (let i = 0; i < 40 && !inbox.some((m) => m.to === '/amount'); i++) await new Promise((r) => setTimeout(r, 50));
+  const question = inbox.find((m) => m.to === '/amount'); assert.deepEqual([question.title, question.url], ['How much did you pay?', '/#ask']);
+  const unknown = async () => (await api('GET', 'state')).unknown;
+  const [first1] = await unknown(), reply = { capture: first1.id, amount: 4500, direction: 'out', category: 'Food', note: 'Tea', day: inDays(0) };
+  assert.equal((await api('POST', 'transactions', { ...reply, amount: 0 })).status, 400); assert.equal((await unknown()).length, 1);
+  assert.deepEqual((await Promise.all([1, 2].map(() => api('POST', 'transactions', reply)))).map((r) => r.status).sort(), [200, 404], 'a double tap adds it once');
+  assert.deepEqual((await unknown()), []);
+  const [tea] = (await api('GET', 'state')).transactions.filter((t) => t.note === 'Tea'); assert.deepEqual([tea.amount, tea.at], [4500, first1.at]);
   assert.equal(await left(780), 12000);
-  assert.equal(await left(950), 'balance', 'a new week, limit unknown');
+  assert.equal(await left(950), 'ask', 'a new week, limit unknown');
+  assert.equal((await api('POST', 'transactions', { capture: (await unknown())[0].id, none: true })).status, 200); assert.deepEqual(await unknown(), []);
   await api('PATCH', 'settings', { budget: null, weeklyLimit: 100000 });
   assert.equal(await left(700), 25000);
   assert.equal(await left(940), 6000, 'the first payment of a new week, out of ₹1,000');
