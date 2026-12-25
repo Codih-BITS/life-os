@@ -14,7 +14,7 @@ export function parsePayment(raw) {
   if (/\b(failed|failure|declined|unsuccessful|cancell?ed|pending|processing|request(?:ed|ing|s)?|otp|up ?to|win|won|offer|due)\b/i.test(text)) return null;
 
   let direction;
-  if (/\b(?:paid|sent) (?:to )?you\b/i.test(text) || /\brefund/i.test(text)) direction = 'in';
+  if (/\b(?:paid|sent) (?:to )?you\b|\byou(?: have|’ve|'ve)?(?: successfully)? received\b/i.test(text) || /\brefund/i.test(text)) direction = 'in';
   else if (/\b(?:paid|sent|debited|spent|transferred|received by|payment (?:of|to)|payment successful|purchase)\b/i.test(text)) direction = 'out';
   else if (/\b(?:received|credited|added)\b/i.test(text)) direction = 'in';
   else return null;
@@ -29,7 +29,7 @@ export function parseBalance(raw) {
   return m ? Math.round(Number(m[1].replace(/,/g, '')) * 100) : null;
 }
 
-const END = String.raw`(?=\s+(?:on|via|using|from|to|was|is|for|has|successful(?:ly)?|with|ref|utr|upi|₹|rs)\b|\s*₹|[,!|\n(;]|\.(?:\s|$)|$)`;
+const END = String.raw`(?=\s+(?:on|via|using|from|to|was|is|for|has|successful(?:ly)?|with|ref|utr|upi|₹|rs)\b|\s+at \d|\s*₹|[,!|\n(;]|\.(?:\s|$)|$)`;
 
 function findPayee(text, direction) {
   const patterns = direction === 'out'
