@@ -573,6 +573,18 @@ await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, co
       await p.waitForSelector('button:text-is("Turn on reminders")');
       assert.equal((await api('GET', 'state')).reminders, false);
     },
+    async macro() {
+      const p = await open('connect');
+      await p.click('summary:text-is("Set up your phone")');
+      const [saved] = await Promise.all([p.waitForEvent('download'), p.click('button:text-is("Download macro")')]);
+      assert.equal(saved.suggestedFilename(), 'FamPay-to-LIFE-OS.macro');
+      // Send what the macro would send. A message without an amount of money leaves nothing for the other tests to see.
+      const { requestConfig: r } = JSON.parse(readFileSync(await saved.path(), 'utf8')).macro.m_actionList[0];
+      const send = async (token) => { const res = await fetch(r.urlToOpen, { method: 'POST', headers: { 'Content-Type': r.contentType, [r.headerParams[0].paramName]: token }, body: r.contentBodyText.replace('{not_title}', 'Hello').replace('{notification}', 'there') }); return [res.status, (await res.json()).status]; };
+      assert.deepEqual(await send(r.headerParams[0].paramValue), [200, 'ignored']);
+      assert.equal((await send(r.headerParams[0].paramValue + 'x'))[0], 401);
+      await p.click('summary:has-text("Make the macro by hand")'); await p.waitForSelector('li:has-text("Add a header named Authorization")');
+    },
     async notification() {
       await moneyDone; // both add payments without a label
       const p = await open('overview', INSTALLED);
