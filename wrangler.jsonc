@@ -9,7 +9,9 @@
 	},
 	// "open" lets anyone create an account. "closed" stops new ones; people who already joined can still log in.
 	"vars": {
-		"SIGNUPS": "open"
+		"SIGNUPS": "open",
+		// The address of the page behind "Connect Gmail" (gmail-app/README.md). While this is empty, people copy the script themselves.
+		"GMAIL_APP": ""
 	},
 	// Looks for reminders to send
 	"triggers": {

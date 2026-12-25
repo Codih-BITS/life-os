@@ -1,6 +1,6 @@
 // What the phone and the Gmail script send in. Their token can add data but never read any.
 import { toDay } from '../public/shared/dates.js';
-import { ingestUser } from './auth.js';
+import { gmailToken, ingestUser } from './auth.js';
 import { bad, body, HttpError, json, limit, str } from './http.js';
 import { parseBalance, parseDeadlineEmail, parsePayment } from './parse.js';
 import { askAbout, askAmount } from './reminders.js';
@@ -13,6 +13,12 @@ const MAILED = `SELECT 1 FROM transactions t WHERE user_id = ? AND at > ? AND so
 const mailLink = (v) => (typeof v === 'string' && v.startsWith('https://mail.google.com/') ? v.slice(0, 500) : null);
 
 export async function ingest(request, env, url, ctx) {
+  if (url.pathname === '/ingest/gmail/connect' && request.method === 'POST') {
+    await limit(env, 'ip:' + (request.headers.get('CF-Connecting-IP') ?? 'local'));
+    const mine = await gmailToken(env, (await body(request)).code);
+    if (!mine) throw new HttpError(401, 'This link is too old.');
+    return json({ token: mine }, 200, { 'Cache-Control': 'no-store' });
+  }
   const token = /^Bearer (.+)$/.exec(request.headers.get('Authorization') ?? '')?.[1];
   const user = await ingestUser(env, token?.trim());
   if (!user) throw new HttpError(401, 'Wrong token.');

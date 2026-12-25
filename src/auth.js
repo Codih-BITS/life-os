@@ -71,6 +71,14 @@ export async function ingestUser(env, token) {
   return user && (await same(token, await ingestToken(env, user))) ? user : null;
 }
 
+/** What "Connect Gmail" hands to the page in Google, which swaps it for the token above. It works for 15 minutes, so the token itself is never in an address. */
+export const gmailCode = (env, user) => seal(env, 'gmail-link', { uid: user.id, version: user.token_version }, 15);
+export async function gmailToken(env, code) {
+  const claim = typeof code === 'string' ? await open(env, 'gmail-link', code) : null;
+  const user = claim && await env.DB.prepare('SELECT * FROM users WHERE id = ? AND token_version = ?').bind(claim.uid, claim.version).first();
+  return user ? ingestToken(env, user) : null;
+}
+
 /** The secret part of a person's calendar link. Unlike the token above it can read, but only deadlines. */
 export async function calendarKey(env, user) {
   const claim = `${user.id}.${user.token_version}`;

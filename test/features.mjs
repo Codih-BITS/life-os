@@ -593,6 +593,15 @@ await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, co
       await p.click('summary:text-is("Set up Gmail")');
       const script = await p.locator('pre[aria-label="Gmail script"]').textContent();
       assert.ok(script.includes(`const URL = '${U}/ingest/gmail';`) && script.includes("const TOKEN = 'dev-ingest-token';") && !/__\w+__/.test(script));
+      assert.equal(await p.isVisible('button:text-is("Connect Gmail")'), false, 'not before the page in Google exists');
+    },
+    async gmailButton() {
+      const p = await open('overview');
+      await p.route('**/api/connections', async (route) => { const response = await route.fetch(); await route.fulfill({ response, json: { ...await response.json(), gmailApp: true } }); });
+      await p.route('**/api/gmail-link', (route) => route.fulfill({ json: { url: U + '/privacy?code=1' } }));
+      await p.click('.connect'); await p.waitForSelector('summary:text-is("Or copy the script yourself")');
+      await p.locator('section', { has: p.locator('button:text-is("Connect Gmail")') }).last().screenshot({ path: '.wrangler/gmail-button.png' });
+      await p.click('button:text-is("Connect Gmail")'); await p.waitForURL('**/privacy?code=1');
     },
     async macro() {
       const p = await open('connect');

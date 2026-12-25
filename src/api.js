@@ -4,7 +4,7 @@ import { regular } from '../public/shared/regular.js';
 import { lookBack } from '../public/shared/week.js';
 import { AREAS, CATEGORIES, CONFIDENCE, WRITTEN } from '../public/shared/categories.js';
 import { answer } from './answer.js';
-import { calendarKey, finishSignup, googleReady, ingestToken, OWNER, same, sessionCookie, sessionUser, setCookie } from './auth.js';
+import { calendarKey, finishSignup, gmailCode, googleReady, ingestToken, OWNER, same, sessionCookie, sessionUser, setCookie } from './auth.js';
 import { syncFeed } from './calendar.js';
 import { newDocument, parts, removeMemory } from './documents.js';
 import { bad, body, HttpError, json, limit, str } from './http.js';
@@ -96,9 +96,13 @@ export async function api(request, env, url, ctx) {
   const user = await db.prepare('SELECT * FROM users WHERE id = ?').bind(uid).first();
   if (!user) throw new HttpError(401, 'Please log in.');
   if (route === 'GET /api/connections') {
-    return json({ token: await ingestToken(env, user), owner: uid === OWNER, linked: !!user.google_sub, google: googleReady(env), pushKey: pushKey(env), remindHour: user.remind_hour,
+    return json({ token: await ingestToken(env, user), owner: uid === OWNER, linked: !!user.google_sub, google: googleReady(env), gmailApp: !!env.GMAIL_APP, pushKey: pushKey(env), remindHour: user.remind_hour,
       calendar: `${url.origin}/calendar/${await calendarKey(env, user)}.ics`, feeds: (await db.prepare('SELECT id, name, checked_at, problem FROM feeds WHERE user_id = ? ORDER BY id').bind(uid).all()).results,
       lastEmail: (await db.prepare("SELECT MAX(at) at FROM transactions WHERE user_id = ? AND source = 'gmail'").bind(uid).first()).at });
+  }
+  if (route === 'POST /api/gmail-link') {
+    if (!env.GMAIL_APP) throw new HttpError(404, 'Connect Gmail is not switched on here.');
+    return json({ url: `${env.GMAIL_APP}?${new URLSearchParams({ code: await gmailCode(env, user), site: url.origin })}` });
   }
   if (url.pathname.startsWith('/api/reminders')) return reminders(route, request, env, url, user);
   if (url.pathname.startsWith('/api/feeds')) return feeds(request, env, url, uid);

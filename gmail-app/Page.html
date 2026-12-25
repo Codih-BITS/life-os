@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 17px/1.5 system-ui, sans-serif; max-width: 30rem; margin: 0 auto; padding: 2rem 1.25rem; }
+  h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 0 .75rem; }
+  label { display: flex; gap: .75rem; padding: .6rem 0; align-items: center; }
+  input { width: 1.3rem; height: 1.3rem; flex: none; }
+  button { font: inherit; font-weight: 600; min-height: 3rem; padding: 0 1.5rem; border-radius: .75rem; border: 1px solid currentColor; background: none; color: inherit; cursor: pointer; }
+  button.main { background: #2f5d50; color: #fff; border-color: #2f5d50; }
+  button:disabled { opacity: .6; cursor: default; }
+  .small { font-size: .9rem; opacity: .8; }
+</style>
+</head>
+<body>
+<main>
+  <h1><?= code ? 'Connect Gmail to LIFE OS' : connected ? 'Gmail is connected' : 'Open this from LIFE OS' ?></h1>
+  <p>Gmail account: <strong><?= email ?></strong></p>
+  <? if (code) { ?>
+  <form id="choose">
+    <label><input type="checkbox" id="payments" checked> Record payments from FamPay’s emails</label>
+    <label><input type="checkbox" id="deadlines" checked> Suggest deadlines found in emails</label>
+    <p class="small">Only the line that says what was paid is sent, never your balance. For deadlines, it is the subject, sender, link and the lines about the deadline. Emails can’t be changed, sent or deleted.</p>
+    <p class="small">Continue only if you have just pressed Connect Gmail in your own LIFE OS. If someone sent you this link, close this page.</p>
+    <button class="main" id="go">Connect</button>
+  </form>
+  <? } else if (!connected) { ?>
+  <p>In LIFE OS, go to Connect and press Connect Gmail.</p>
+  <? } ?>
+  <? if (connected) { ?><p><button type="button" id="stop">Disconnect Gmail</button></p><? } ?>
+  <p id="said" role="status"></p>
+  <? if (site) { ?><p><a href="<?= site ?>/#connect">Back to LIFE OS</a></p><? } ?>
+</main>
+<script>
+  const code = <?= JSON.stringify(code) ?>, site = <?= JSON.stringify(site) ?>;
+  const $ = (id) => document.getElementById(id), say = (text) => { $('said').textContent = text; };
+  const run = (button, wait, done) => {
+    button.disabled = true; say(wait);
+    return google.script.run.withSuccessHandler(() => { say(done); button.remove(); }).withFailureHandler((e) => { say(e.message); button.disabled = false; });
+  };
+  if ($('choose')) $('choose').onsubmit = (e) => {
+    e.preventDefault();
+    run($('go'), 'Connecting. This can take a minute…', 'Done. New payments show up in LIFE OS within about 5 minutes.').connect(JSON.parse(code), JSON.parse(site), $('payments').checked, $('deadlines').checked);
+  };
+  if ($('stop')) $('stop').onclick = () => run($('stop'), 'Disconnecting…', 'Disconnected. LIFE OS no longer checks this Gmail.').disconnect();
+</script>
+</body>
+</html>
