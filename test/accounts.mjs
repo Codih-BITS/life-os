@@ -179,6 +179,27 @@ try {
 
   assert.equal(after.reminders, true, 'nobody else can turn reminders off');
 
+    // a downloaded copy put into an empty account gives the same things, once, and a damaged one changes nothing
+  const erin = client((await googleLogin('erin')).jar); await erin('POST', 'signup', { agree: true });
+  const copy = await alice.api('GET', 'export'), KINDS = ['todos', 'deadlines', 'transactions', 'decisions'];
+  const putBack = (check) => Promise.all(KINDS.map((table) => erin('POST', 'restore', { table, rows: copy[table], check })));
+  assert.deepEqual((await putBack(true)).map((r) => r.new), KINDS.map((k) => copy[k].length), 'the check counts everything as new');
+  assert.equal((await erin('GET', 'export')).todos.length, 0, 'the check adds nothing');
+  assert.deepEqual((await putBack(false)).map((r) => r.added), KINDS.map((k) => copy[k].length));
+  const same = (rows) => rows.map(({ id, from_id, feed_id, feed_uid, nudged, ...row }) => row); // ids are new, and links to other rows are not kept
+  const restored = await erin('GET', 'export');
+  for (const k of KINDS) assert.deepEqual(same(restored[k]), same(copy[k]), k);
+  assert.deepEqual((await putBack(false)).map((r) => r.added), [0, 0, 0, 0], 'the same copy again adds nothing');
+  const damaged = await erin('POST', 'restore', { table: 'todos', rows: [{ title: 'fine', created_at: new Date().toISOString() }, { title: '' }] });
+  assert.equal(damaged.status, 400);
+  assert.equal((await erin('GET', 'export')).todos.length, copy.todos.length, 'a damaged copy changes nothing');
+  assert.equal((await erin('POST', 'restore', { table: 'users', rows: [] })).status, 400, 'only kinds of data that can be put back');
+  assert.ok(!JSON.stringify(await bob.api('GET', 'export')).includes('secret'), 'it goes only to whoever is logged in');
+    const quiz = { title: 'Quiz', due_day: day, created_at: new Date().toISOString() }, quizzes = [quiz, { ...quiz, due_time: '10:00' }];
+  assert.equal((await erin('POST', 'restore', { table: 'deadlines', rows: quizzes })).added, 2, 'one name, two deadlines');
+  assert.equal((await erin('POST', 'restore', { table: 'deadlines', rows: quizzes })).added, 0);
+  assert.equal((await erin('POST', 'restore', { table: 'todos', rows: [], check: true })).room, 2000 - copy.todos.length, 'it says how much room is left');
+
   // the calendar link shows its owner's deadlines, and nothing else opens it
   const file = async (link) => { const r = await fetch(link); return [r.status, await r.text()]; };
   assert.match((await file(connected.calendar))[1], /SUMMARY:X1: secret quiz/);

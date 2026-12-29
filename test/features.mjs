@@ -752,6 +752,34 @@ await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, co
       await p.waitForSelector('dialog .chip.primary:has-text("Add prediction, 70% sure")'); await p.keyboard.press('Enter'); await closed(p);
       await p.waitForSelector('li:has-text("the mess has paneer on friday")');
     },
+        async restore() {
+      const p = await open('todo');
+      await p.fill('#todo-input', 'Bring the copy back'); await p.keyboard.press('Enter');
+      await p.waitForSelector('li:has-text("Bring the copy back")');
+      // Only this check's to-do is in the copy, because the other checks change the same account at the same time.
+      const all = await download(p), copy = { ...all, todos: all.todos.filter((t) => t.title === 'Bring the copy back'), deadlines: [], transactions: [], decisions: [], memories: [] };
+      const choose = async (name, text) => {
+        const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('button:text-is("Put a copy back")')]);
+        await chooser.setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
+      };
+      // gone, then put back: it says what is new and asks first
+      await p.click('nav a:text-is("To-do")'); await p.click('li .row:has-text("Bring the copy back")');
+      p.once('dialog', (d) => d.accept()); await p.click('dialog button:text-is("Delete")'); await closed(p);
+      await p.waitForSelector('li:has-text("Bring the copy back")', { state: 'detached' });
+      await p.click('.connect');
+      const asked = new Promise((resolve) => p.once('dialog', (d) => { resolve(d.message()); d.accept(); }));
+      await choose('life-os-data.json', JSON.stringify(copy));
+      assert.match(await asked, /1 to-do, 1 new[\s\S]*Add the 1 new thing\?/);
+      await p.waitForSelector('#toast:has-text("Added 1 thing")');
+      // the same copy again adds nothing
+      await choose('life-os-data.json', JSON.stringify(copy));
+      await p.waitForSelector('#toast:has-text("Everything in this copy is already here.")');
+      // a damaged file says so
+      await choose('life-os-data.json', '{"todos": [');
+      await p.waitForSelector('#toast:has-text("This file is damaged")');
+      await p.click('nav a:text-is("To-do")'); await p.waitForSelector('li:has-text("Bring the copy back")');
+      assert.equal(await p.locator('li:has-text("Bring the copy back")').count(), 1, 'back once');
+    },
     async keyboard() {
       const p = await open('overview');
       await p.keyboard.press('Tab');

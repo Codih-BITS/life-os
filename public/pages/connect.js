@@ -109,6 +109,7 @@ function putBack(button) {
         for (let i = 0; i < data[table].length; i += 100) {
           const r = await call('POST', 'restore', { table, rows: data[table].slice(i, i + 100), check });
           n += check ? r.new : r.added;
+          if (check && n > r.room) throw new Error('There is not enough room for this copy. Nothing was changed.');
         }
         return n;
       };
@@ -121,7 +122,7 @@ function putBack(button) {
       else if (confirm(`This copy has:\n${counts.filter((c) => c.all).map((c) => `${plural(c.all, c.word)}, ${c.fresh} new`).join('\n')}${later}\n\nAdd the ${plural(total, 'new thing')}? Nothing that is already here changes.`)) {
         button.textContent = 'Adding…';
         let added = 0;
-        for (const { table } of counts) added += await send(table, false);
+               for (const { table, fresh } of counts) if (fresh) added += await send(table, false);
         await refresh();
         toast(`Added ${plural(added, 'thing')}`);
       }

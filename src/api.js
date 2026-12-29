@@ -365,7 +365,7 @@ const RESTORE = {
     row: (r) => ({ title: str(r.title, 200) || bad('A to-do in the file has no name.'), starred: r.starred ? 1 : 0, done_at: when(r.done_at), created_at: when(r.created_at) ?? bad('A to-do in the file has no date.') }),
   },
   deadlines: {
-    same: ['title', 'created_at'],
+        same: ['title', 'created_at', 'due_day', 'due_time'], // a calendar can bring several with one name at the same moment
     row: (r) => {
       const [title, due_day, due_time, notes, repeats] = deadlineFields(r);
       return { title, due_day, due_time, notes, repeats, link: str(r.link, 2000) || null, done_at: when(r.done_at), created_at: when(r.created_at) ?? bad('A deadline in the file has no date.') };
@@ -395,16 +395,18 @@ async function restore(request, db, uid) {
   if (!Array.isArray(rows) || rows.length > 100) bad('Send up to 100 things at a time.');
   // Check every row first, so that a damaged file changes nothing.
   const checked = rows.map((r) => kind.row(r && typeof r === 'object' ? r : {}));
-  if (!checked.length) return json(check ? { new: 0 } : { added: 0 });
+   const { n: have } = await db.prepare(`SELECT COUNT(*) n FROM ${table} WHERE user_id = ?`).bind(uid).first(), room = Math.max(0, MAX_ROWS[table] - have);
+  if (!checked.length) return json(check ? { new: 0, room } : { added: 0 });
+  if (!check && !room) bad('This list is full. Delete something first.');
   const results = await db.batch(checked.map((r) => {
     const cols = Object.keys(r), me = cols.length + 1;
-    const missing = `NOT EXISTS (SELECT 1 FROM ${table} WHERE user_id = ?${me} AND ${kind.same.map((c) => `${c} = ?${cols.indexOf(c) + 1}`).join(' AND ')})`;
+        const missing = `NOT EXISTS (SELECT 1 FROM ${table} WHERE user_id = ?${me} AND ${kind.same.map((c) => `${c} IS ?${cols.indexOf(c) + 1}`).join(' AND ')})`;
     // With check, only count what would be added.
     return db.prepare(check ? `SELECT ${missing} AS new` : `INSERT OR IGNORE INTO ${table} (${cols.join(', ')}, user_id) SELECT ${cols.map((_, i) => '?' + (i + 1)).join(', ')}, ?${me} WHERE ${missing}`)
       .bind(...Object.values(r), uid);
   }));
   const n = results.reduce((sum, r) => sum + (check ? r.results[0].new : r.meta.changes), 0);
-  return json(check ? { new: n } : { added: n });
+   return json(check ? { new: n, room } : { added: n });
 }
 
 async function exportData(db, uid) {
