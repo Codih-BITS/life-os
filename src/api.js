@@ -123,6 +123,7 @@ export async function api(request, env, url, ctx) {
     return json({ ok: true });
   }
   if (route === 'GET /api/export') return exportData(db, uid);
+  if (route === 'POST /api/restore') return restore(request, db, uid);
   if (route === 'DELETE /api/account') {
     if (uid === OWNER) bad('The owner account cannot be deleted here.');
     await db.batch([...TABLES.concat('push_subscriptions', 'parts', 'pictures').map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(uid)), db.prepare('DELETE FROM users WHERE id = ?').bind(uid)]);
@@ -353,6 +354,21 @@ async function feeds(request, env, url, uid) {
 function setHour(db, uid, hour) {
   const now = new Date(Date.now() + IST_OFFSET).toISOString();
   return db.prepare('UPDATE users SET remind_hour = ?1, reminded_day = CASE WHEN ?1 <= ?2 THEN ?3 ELSE NULL END WHERE id = ?4').bind(hour, Number(now.slice(11, 13)), now.slice(0, 10), uid).run();
+}
+/** A time as the app saves it, like 2026-12-29T15:05:28.000Z, or null when there is none. */
+const when = (v) => (v == null ? null : typeof v === 'string' && !isNaN(Date.parse(v)) ? v : bad('A date in the file is not valid.'));
+
+/** Puts back to-dos from a downloaded copy. Only adds: a to-do with the same name and creation time is skipped. */
+async function restore(request, db, uid) {
+  const { table, rows } = await body(request);
+  if (table !== 'todos') bad('This kind of data cannot be put back yet.');
+  if (!Array.isArray(rows) || rows.length > 100) bad('Send up to 100 things at a time.');
+  // Check every row first, so that a damaged file changes nothing.
+  const todos = rows.map((r) => [str(r?.title, 200) || bad('A to-do in the file has no name.'), r.starred ? 1 : 0, when(r.done_at), when(r.created_at) ?? bad('A to-do in the file has no date.')]);
+  if (!todos.length) return json({ added: 0 });
+  const results = await db.batch(todos.map((t) => db.prepare(`INSERT INTO todos (title, starred, done_at, created_at, user_id) SELECT ?1, ?2, ?3, ?4, ?5
+    WHERE NOT EXISTS (SELECT 1 FROM todos WHERE user_id = ?5 AND title = ?1 AND created_at = ?4)`).bind(...t, uid)));
+  return json({ added: results.reduce((n, r) => n + r.meta.changes, 0) });
 }
 
 async function exportData(db, uid) {
