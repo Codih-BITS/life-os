@@ -390,18 +390,21 @@ const RESTORE = {
 
 /** Puts back rows from a downloaded copy. Only adds: a row that is already there is skipped, and every row gets a new id. */
 async function restore(request, db, uid) {
-  const { table, rows } = await body(request);
+  const { table, rows, check } = await body(request);
   const kind = Object.hasOwn(RESTORE, table) ? RESTORE[table] : bad('This kind of data cannot be put back yet.');
   if (!Array.isArray(rows) || rows.length > 100) bad('Send up to 100 things at a time.');
   // Check every row first, so that a damaged file changes nothing.
   const checked = rows.map((r) => kind.row(r && typeof r === 'object' ? r : {}));
-  if (!checked.length) return json({ added: 0 });
+  if (!checked.length) return json(check ? { new: 0 } : { added: 0 });
   const results = await db.batch(checked.map((r) => {
     const cols = Object.keys(r), me = cols.length + 1;
-    return db.prepare(`INSERT OR IGNORE INTO ${table} (${cols.join(', ')}, user_id) SELECT ${cols.map((_, i) => '?' + (i + 1)).join(', ')}, ?${me}
-      WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE user_id = ?${me} AND ${kind.same.map((c) => `${c} = ?${cols.indexOf(c) + 1}`).join(' AND ')})`).bind(...Object.values(r), uid);
+    const missing = `NOT EXISTS (SELECT 1 FROM ${table} WHERE user_id = ?${me} AND ${kind.same.map((c) => `${c} = ?${cols.indexOf(c) + 1}`).join(' AND ')})`;
+    // With check, only count what would be added.
+    return db.prepare(check ? `SELECT ${missing} AS new` : `INSERT OR IGNORE INTO ${table} (${cols.join(', ')}, user_id) SELECT ${cols.map((_, i) => '?' + (i + 1)).join(', ')}, ?${me} WHERE ${missing}`)
+      .bind(...Object.values(r), uid);
   }));
-  return json({ added: results.reduce((n, r) => n + r.meta.changes, 0) });
+  const n = results.reduce((sum, r) => sum + (check ? r.results[0].new : r.meta.changes), 0);
+  return json(check ? { new: n } : { added: n });
 }
 
 async function exportData(db, uid) {

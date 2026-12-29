@@ -4,7 +4,7 @@ import { lookPicker } from '../lib/look.js';
 import { hero, tile } from '../lib/tiles.js';
 import { canInstall, canRemind, install, thisDevice, turnOff, turnOn } from '../lib/device.js';
 import { moment, plural } from '../shared/format.js';
-import { act, call, load, S, waiting } from '../lib/store.js';
+import { act, call, load, refresh, S, waiting } from '../lib/store.js';
 import { pictureOf } from './reader.js';
 
 const copyRow = (text) => h('div', { class: 'copy' }, h('code', { tabindex: '0' }, text), copyButton(() => text));
@@ -21,6 +21,7 @@ export function connectPage(signOut) {
     account.append(...[
       google && !linked && h('a', { class: 'button', href: '/auth/google?link=1' }, 'Link my Google account'),
       h('button', { onclick: (e) => download(e.target) }, 'Download my data'),
+      h('button', { onclick: (e) => putBack(e.target) }, 'Put a copy back'),
       h('button', { onclick: () => { if (confirm('Your phone, Gmail script and calendar link will stop working until you give them the new token or link. Continue?')) act('POST', 'token', null, 'Token replaced'); } }, 'Replace my token'),
       h('button', { onclick: () => logOut(signOut) }, 'Log out'),
       !owner && h('button', { class: 'danger', onclick: () => deleteAccount(signOut) }, 'Delete my account')].filter(Boolean));
@@ -76,6 +77,60 @@ async function download(button) {
   } catch (e) { toast(e.message); }
   button.disabled = false; button.textContent = 'Download my data';
 }
+/** What a copy holds that can be put back so far, and what one of each is called. */
+const KINDS = [['todos', 'to-do'], ['deadlines', 'deadline'], ['transactions', 'payment'], ['decisions', 'decision']];
+
+/** Reads a copy made by "Download my data": life-os-data.json, or the zip with it inside. */
+async function readCopy(file) {
+  let text = '';
+  if (/\.zip$/i.test(file.name)) {
+    const { unzip } = await import('../lib/files.js');
+    const entry = (await unzip(file)).find((e) => e.name === 'life-os-data.json');
+    if (!entry) throw new Error('This zip is not a copy from LIFE OS.');
+    text = await entry.text();
+  } else text = await file.text();
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error('This file is damaged, or is not a copy from LIFE OS. Nothing was changed.'); }
+  if (!data?.exported_at || KINDS.some(([table]) => !Array.isArray(data[table]))) throw new Error('This file is not a copy from LIFE OS. Nothing was changed.');
+  return data;
+}
+
+/** Puts back a downloaded copy. It shows what is new and asks first, and only ever adds. */
+function putBack(button) {
+  const input = h('input', { type: 'file', accept: '.json,.zip' });
+  input.onchange = async () => {
+    if (!input.files[0]) return;
+    button.disabled = true; button.textContent = 'Reading the copy…';
+    try {
+      const data = await readCopy(input.files[0]);
+      // Small batches, because each request may only compute for 10 ms.
+      const send = async (table, check) => {
+        let n = 0;
+        for (let i = 0; i < data[table].length; i += 100) {
+          const r = await call('POST', 'restore', { table, rows: data[table].slice(i, i + 100), check });
+          n += check ? r.new : r.added;
+        }
+        return n;
+      };
+      // The check reads everything before anything is added, so a damaged file changes nothing.
+      const counts = [];
+      for (const [table, word] of KINDS) counts.push({ table, word, all: data[table].length, fresh: await send(table, true) });
+      const total = counts.reduce((n, c) => n + c.fresh, 0);
+      const later = data.memories?.length ? `\n\n${plural(data.memories.length, 'saved thing')} in Memory can't be put back yet.` : '';
+      if (!total) toast('Everything in this copy is already here.');
+      else if (confirm(`This copy has:\n${counts.filter((c) => c.all).map((c) => `${plural(c.all, c.word)}, ${c.fresh} new`).join('\n')}${later}\n\nAdd the ${plural(total, 'new thing')}? Nothing that is already here changes.`)) {
+        button.textContent = 'Adding…';
+        let added = 0;
+        for (const { table } of counts) added += await send(table, false);
+        await refresh();
+        toast(`Added ${plural(added, 'thing')}`);
+      }
+    } catch (e) { toast(e.message); }
+    button.disabled = false; button.textContent = 'Put a copy back';
+  };
+  input.click();
+}
+
 
 const saver = () => `javascript:void open('${location.origin}/?share_title='+encodeURIComponent(document.title)+'&share_text='+encodeURIComponent(String(getSelection()).slice(0,2000))+'&share_url='+encodeURIComponent(location.href))`;
 
