@@ -123,6 +123,7 @@ export async function api(request, env, url, ctx) {
     return json({ ok: true });
   }
   if (route === 'GET /api/export') return exportData(db, uid);
+  if (route === 'POST /api/restore') return restore(request, db, uid);
   if (route === 'DELETE /api/account') {
     if (uid === OWNER) bad('The owner account cannot be deleted here.');
     await db.batch([...TABLES.concat('push_subscriptions', 'parts', 'pictures').map((t) => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(uid)), db.prepare('DELETE FROM users WHERE id = ?').bind(uid)]);
@@ -353,6 +354,59 @@ async function feeds(request, env, url, uid) {
 function setHour(db, uid, hour) {
   const now = new Date(Date.now() + IST_OFFSET).toISOString();
   return db.prepare('UPDATE users SET remind_hour = ?1, reminded_day = CASE WHEN ?1 <= ?2 THEN ?3 ELSE NULL END WHERE id = ?4').bind(hour, Number(now.slice(11, 13)), now.slice(0, 10), uid).run();
+}
+/** A time as the app saves it, like 2026-12-29T15:05:28.000Z, or null when there is none. */
+const when = (v) => (v == null ? null : typeof v === 'string' && !isNaN(Date.parse(v)) ? v : bad('A date in the file is not valid.'));
+
+/** How each kind of data is checked when a copy is put back, and which columns show that it is already there. */
+const RESTORE = {
+  todos: {
+    same: ['title', 'created_at'],
+    row: (r) => ({ title: str(r.title, 200) || bad('A to-do in the file has no name.'), starred: r.starred ? 1 : 0, done_at: when(r.done_at), created_at: when(r.created_at) ?? bad('A to-do in the file has no date.') }),
+  },
+  deadlines: {
+        same: ['title', 'created_at', 'due_day', 'due_time'], // a calendar can bring several with one name at the same moment
+    row: (r) => {
+      const [title, due_day, due_time, notes, repeats] = deadlineFields(r);
+      return { title, due_day, due_time, notes, repeats, link: str(r.link, 2000) || null, done_at: when(r.done_at), created_at: when(r.created_at) ?? bad('A deadline in the file has no date.') };
+    },
+  },
+  transactions: {
+    same: ['at', 'amount', 'direction'],
+    row: (r) => {
+      const [amount, direction, payee, category, note, day] = txFields(r);
+      return { amount, direction, payee, category, note, day, at: when(r.at) ?? bad('A payment in the file has no time.'), source: str(r.source, 20) || 'manual', ref: str(r.ref, 200) || null };
+    },
+  },
+  decisions: {
+    same: ['title', 'created_at'],
+    row: (r) => {
+      const [title, options, choice, reason, prediction, confidence, review_day, area] = decisionFields(r);
+      return { title, options, choice, reason, prediction, confidence, review_day, area, outcome: str(r.outcome, 2000), lesson: str(r.lesson, 2000),
+        correct: r.correct === 1 || r.correct === 0 ? r.correct : null, reviewed_at: when(r.reviewed_at), created_at: when(r.created_at) ?? bad('A decision in the file has no date.') };
+    },
+  },
+};
+
+/** Puts back rows from a downloaded copy. Only adds: a row that is already there is skipped, and every row gets a new id. */
+async function restore(request, db, uid) {
+  const { table, rows, check } = await body(request);
+  const kind = Object.hasOwn(RESTORE, table) ? RESTORE[table] : bad('This kind of data cannot be put back yet.');
+  if (!Array.isArray(rows) || rows.length > 100) bad('Send up to 100 things at a time.');
+  // Check every row first, so that a damaged file changes nothing.
+  const checked = rows.map((r) => kind.row(r && typeof r === 'object' ? r : {}));
+   const { n: have } = await db.prepare(`SELECT COUNT(*) n FROM ${table} WHERE user_id = ?`).bind(uid).first(), room = Math.max(0, MAX_ROWS[table] - have);
+  if (!checked.length) return json(check ? { new: 0, room } : { added: 0 });
+  if (!check && !room) bad('This list is full. Delete something first.');
+  const results = await db.batch(checked.map((r) => {
+    const cols = Object.keys(r), me = cols.length + 1;
+        const missing = `NOT EXISTS (SELECT 1 FROM ${table} WHERE user_id = ?${me} AND ${kind.same.map((c) => `${c} IS ?${cols.indexOf(c) + 1}`).join(' AND ')})`;
+    // With check, only count what would be added.
+    return db.prepare(check ? `SELECT ${missing} AS new` : `INSERT OR IGNORE INTO ${table} (${cols.join(', ')}, user_id) SELECT ${cols.map((_, i) => '?' + (i + 1)).join(', ')}, ?${me} WHERE ${missing}`)
+      .bind(...Object.values(r), uid);
+  }));
+  const n = results.reduce((sum, r) => sum + (check ? r.results[0].new : r.meta.changes), 0);
+   return json(check ? { new: n, room } : { added: n });
 }
 
 async function exportData(db, uid) {
