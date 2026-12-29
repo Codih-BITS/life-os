@@ -358,16 +358,49 @@ function setHour(db, uid, hour) {
 /** A time as the app saves it, like 2026-12-29T15:05:28.000Z, or null when there is none. */
 const when = (v) => (v == null ? null : typeof v === 'string' && !isNaN(Date.parse(v)) ? v : bad('A date in the file is not valid.'));
 
-/** Puts back to-dos from a downloaded copy. Only adds: a to-do with the same name and creation time is skipped. */
+/** How each kind of data is checked when a copy is put back, and which columns show that it is already there. */
+const RESTORE = {
+  todos: {
+    same: ['title', 'created_at'],
+    row: (r) => ({ title: str(r.title, 200) || bad('A to-do in the file has no name.'), starred: r.starred ? 1 : 0, done_at: when(r.done_at), created_at: when(r.created_at) ?? bad('A to-do in the file has no date.') }),
+  },
+  deadlines: {
+    same: ['title', 'created_at'],
+    row: (r) => {
+      const [title, due_day, due_time, notes, repeats] = deadlineFields(r);
+      return { title, due_day, due_time, notes, repeats, link: str(r.link, 2000) || null, done_at: when(r.done_at), created_at: when(r.created_at) ?? bad('A deadline in the file has no date.') };
+    },
+  },
+  transactions: {
+    same: ['at', 'amount', 'direction'],
+    row: (r) => {
+      const [amount, direction, payee, category, note, day] = txFields(r);
+      return { amount, direction, payee, category, note, day, at: when(r.at) ?? bad('A payment in the file has no time.'), source: str(r.source, 20) || 'manual', ref: str(r.ref, 200) || null };
+    },
+  },
+  decisions: {
+    same: ['title', 'created_at'],
+    row: (r) => {
+      const [title, options, choice, reason, prediction, confidence, review_day, area] = decisionFields(r);
+      return { title, options, choice, reason, prediction, confidence, review_day, area, outcome: str(r.outcome, 2000), lesson: str(r.lesson, 2000),
+        correct: r.correct === 1 || r.correct === 0 ? r.correct : null, reviewed_at: when(r.reviewed_at), created_at: when(r.created_at) ?? bad('A decision in the file has no date.') };
+    },
+  },
+};
+
+/** Puts back rows from a downloaded copy. Only adds: a row that is already there is skipped, and every row gets a new id. */
 async function restore(request, db, uid) {
   const { table, rows } = await body(request);
-  if (table !== 'todos') bad('This kind of data cannot be put back yet.');
+  const kind = Object.hasOwn(RESTORE, table) ? RESTORE[table] : bad('This kind of data cannot be put back yet.');
   if (!Array.isArray(rows) || rows.length > 100) bad('Send up to 100 things at a time.');
   // Check every row first, so that a damaged file changes nothing.
-  const todos = rows.map((r) => [str(r?.title, 200) || bad('A to-do in the file has no name.'), r.starred ? 1 : 0, when(r.done_at), when(r.created_at) ?? bad('A to-do in the file has no date.')]);
-  if (!todos.length) return json({ added: 0 });
-  const results = await db.batch(todos.map((t) => db.prepare(`INSERT INTO todos (title, starred, done_at, created_at, user_id) SELECT ?1, ?2, ?3, ?4, ?5
-    WHERE NOT EXISTS (SELECT 1 FROM todos WHERE user_id = ?5 AND title = ?1 AND created_at = ?4)`).bind(...t, uid)));
+  const checked = rows.map((r) => kind.row(r && typeof r === 'object' ? r : {}));
+  if (!checked.length) return json({ added: 0 });
+  const results = await db.batch(checked.map((r) => {
+    const cols = Object.keys(r), me = cols.length + 1;
+    return db.prepare(`INSERT OR IGNORE INTO ${table} (${cols.join(', ')}, user_id) SELECT ${cols.map((_, i) => '?' + (i + 1)).join(', ')}, ?${me}
+      WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE user_id = ?${me} AND ${kind.same.map((c) => `${c} = ?${cols.indexOf(c) + 1}`).join(' AND ')})`).bind(...Object.values(r), uid);
+  }));
   return json({ added: results.reduce((n, r) => n + r.meta.changes, 0) });
 }
 
