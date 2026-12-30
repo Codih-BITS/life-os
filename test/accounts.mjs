@@ -179,8 +179,8 @@ try {
 
   assert.equal(after.reminders, true, 'nobody else can turn reminders off');
 
-    // a downloaded copy put into an empty account gives the same things, once, and a damaged one changes nothing
-  const erin = client((await googleLogin('erin')).jar); await erin('POST', 'signup', { agree: true });
+  // a downloaded copy put into an empty account gives the same things, once, and a damaged one changes nothing
+  const { jar: erinJar } = await googleLogin('erin'), erin = client(erinJar); await erin('POST', 'signup', { agree: true });
   const copy = await alice.api('GET', 'export'), KINDS = ['todos', 'deadlines', 'transactions', 'decisions'];
   const putBack = (check) => Promise.all(KINDS.map((table) => erin('POST', 'restore', { table, rows: copy[table], check })));
   assert.deepEqual((await putBack(true)).map((r) => r.new), KINDS.map((k) => copy[k].length), 'the check counts everything as new');
@@ -195,10 +195,31 @@ try {
   assert.equal((await erin('GET', 'export')).todos.length, copy.todos.length, 'a damaged copy changes nothing');
   assert.equal((await erin('POST', 'restore', { table: 'users', rows: [] })).status, 400, 'only kinds of data that can be put back');
   assert.ok(!JSON.stringify(await bob.api('GET', 'export')).includes('secret'), 'it goes only to whoever is logged in');
-    const quiz = { title: 'Quiz', due_day: day, created_at: new Date().toISOString() }, quizzes = [quiz, { ...quiz, due_time: '10:00' }];
+  const quiz = { title: 'Quiz', due_day: day, created_at: new Date().toISOString() }, quizzes = [quiz, { ...quiz, due_time: '10:00' }];
   assert.equal((await erin('POST', 'restore', { table: 'deadlines', rows: quizzes })).added, 2, 'one name, two deadlines');
   assert.equal((await erin('POST', 'restore', { table: 'deadlines', rows: quizzes })).added, 0);
   assert.equal((await erin('POST', 'restore', { table: 'todos', rows: [], check: true })).room, 2000 - copy.todos.length, 'it says how much room is left');
+  // the same for Memory, with the parts of a document and a picture
+  const saved = copy.memories.map((m) => (m.unit ? { ...m, count: pages.length } : m)), putMemories = (rows, check) => erin('POST', 'restore', { table: 'memories', rows, check });
+  assert.deepEqual((await putMemories(saved, true)).missing, saved.map((_, i) => i));
+  assert.equal((await putMemories(saved)).status, 400, 'a picture has to come along');
+  assert.equal((await erin('GET', 'export')).memories.length, 0, 'and without it, nothing is added');
+  const whole = await Promise.all(saved.map(async (m) => (m.picture ? { ...m, file: { small: photo().small, full: (await look(alice.jar, m.id))[1] } } : m)));
+  const all = await putMemories(whole), { ids } = all;
+  assert.equal(all.added, saved.length);
+  const plain = (rows) => rows.map(({ id, tries, ...row }) => row);
+  assert.deepEqual(plain((await erin('GET', 'export')).memories), plain(copy.memories));
+  const bookAt = saved.findIndex((m) => m.unit), photoAt = saved.findIndex((m) => m.id === photoId);
+  assert.deepEqual((await putMemories(saved, true)).missing, [bookAt], 'a document without its parts is not done yet');
+  for (let i = 0; i < 2; i++) assert.equal((await erin('POST', `parts/${ids[bookAt]}`, { from: 0, parts: pages })).status, 200);
+  assert.deepEqual((await erin('GET', `parts/${ids[bookAt]}?from=0`)).parts, pages);
+  assert.deepEqual(await look(erinJar, ids[photoAt]), await look(alice.jar, photoId));
+  assert.equal((await putMemories(saved, true)).new, 0);
+  assert.deepEqual([(await putMemories(whole)).added, (await erin('GET', 'export')).memories.length], [0, saved.length], 'the same copy again adds nothing');
+  const note = { kind: 'Note', title: 'x', body: 'x', url: null, created_at: new Date().toISOString() };
+  for (const wrong of [{ title: '' }, { kind: 'Virus' }, { kind: 'Picture' }, { url: 'javascript:alert(1)' }, { unit: 'metre' }, { created_at: 'yesterday' }]) assert.equal((await putMemories([note, { ...note, ...wrong }])).status, 400, JSON.stringify(wrong));
+  assert.equal((await erin('GET', 'export')).memories.length, saved.length, 'a damaged copy changes nothing');
+  assert.equal((await erin('DELETE', 'account')).status, 200);
 
   // the calendar link shows its owner's deadlines, and nothing else opens it
   const file = async (link) => { const r = await fetch(link); return [r.status, await r.text()]; };

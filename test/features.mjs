@@ -4,6 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFileSync } from 'node:fs';
 import { closed, day, few, shot, withBrowser } from './browser.mjs';
 import { unzip } from '../public/lib/files.js';
+import { zipOf } from '../public/lib/zip.js';
 import { bookmarks, docx, pdf, png, pptx, takeout, xlsx, zip } from './samples.mjs';
 
 await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, college }) => {
@@ -435,6 +436,23 @@ await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, co
       const { memories, pictures } = await download(p), kept = memories.filter((m) => m.picture);
       assert.ok(kept.some((m) => m.title === 'Lab timetable') && kept.length === 3);
       assert.deepEqual(kept.map((m) => m.file).sort(), pictures.sort());
+      // a copy with a picture and a long document can be put back. Only those two are in it, because the other checks change the same account at the same time.
+      const lab = kept.find((m) => m.title === 'Lab timetable'), bytes = (id) => p.evaluate(async (id) => [...new Uint8Array(await (await fetch(`/api/pictures/${id}?saved=2`)).arrayBuffer())], id), before = await bytes(lab.id), table = { ...lab, title: 'Copied timetable', created_at: '2026-01-02T03:04:06.789Z' };
+      const handbook = { kind: 'Document', title: 'Copied handbook', body: '#copied', url: null, description: 'Zygote page 1', unit: 'page', picture: '', created_at: '2026-01-02T03:04:05.678Z', parts: Array.from({ length: 45 }, (_, i) => ({ page: i + 1, last: i + 1, text: `Zygote page ${i + 1}` })) };
+      const copy = (memories, files) => zipOf([['life-os-data.json', new TextEncoder().encode(JSON.stringify({ exported_at: 'now', todos: [], deadlines: [], transactions: [], decisions: [], memories }))], ...files]).arrayBuffer().then(Buffer.from);
+      const good = await copy([handbook, table], [[lab.file, new Uint8Array(before)]]);
+      const putBack = async (buffer, says) => {
+        const [chooser] = await Promise.all([p.waitForEvent('filechooser'), p.click('button:text-is("Put a copy back")')]);
+        await chooser.setFiles({ name: 'life-os-data.zip', mimeType: 'application/zip', buffer });
+        await p.waitForSelector(`#toast:has-text("${says}")`);
+      };
+      await putBack(await copy([handbook, table], [[lab.file, new Uint8Array(before.slice(0, 40))]]), 'This file is damaged');
+      await putBack(await copy([handbook, table], []), 'The pictures of this copy are missing');
+      p.once('dialog', (d) => d.accept()); await putBack(good, 'Added 2 things');
+      await putBack(good, 'Everything in this copy is already here.');
+      const now = await download(p), labs = now.memories.filter((m) => m.title === 'Copied timetable'), books = now.memories.filter((m) => m.title === 'Copied handbook');
+      assert.deepEqual([labs.length, books.length], [1, 1]); assert.deepEqual(books[0].parts, handbook.parts);
+      assert.deepEqual(await bytes(labs[0].id), before, 'exactly the same picture');
       // it needs whoever saved it
       const src = await p.evaluate(async (id) => { const url = `/api/pictures/${id}?saved=1`; await (await fetch(url)).blob(); return url; }, kept[0].id);
       assert.equal(await p.evaluate(async (url) => (await fetch(url)).headers.get('Content-Type'), src), 'image/webp');
@@ -752,7 +770,7 @@ await withBrowser(8792, 'feature', async ({ api, U, open: openPage, problems, co
       await p.waitForSelector('dialog .chip.primary:has-text("Add prediction, 70% sure")'); await p.keyboard.press('Enter'); await closed(p);
       await p.waitForSelector('li:has-text("the mess has paneer on friday")');
     },
-        async restore() {
+    async restore() {
       const p = await open('todo');
       await p.fill('#todo-input', 'Bring the copy back'); await p.keyboard.press('Enter');
       await p.waitForSelector('li:has-text("Bring the copy back")');

@@ -7,13 +7,14 @@ import { answer } from './answer.js';
 import { calendarKey, finishSignup, googleReady, ingestToken, OWNER, same, sessionCookie, sessionUser, setCookie } from './auth.js';
 import { syncFeed } from './calendar.js';
 import { newDocument, parts, removeMemory } from './documents.js';
-import { bad, body, HttpError, json, limit, str } from './http.js';
+import { bad, body, HttpError, json, limit, str, when } from './http.js';
 import { derived, embedMissing, fromText, importItems, openMemory, resurfaced, searchMemories } from './memory.js';
 import { parseBalance } from './parse.js';
 import { keepPicture, newPicture, picture } from './pictures.js';
 import { pushAddress, pushKey } from './push.js';
 import { readMore } from './reading.js';
 import { testReminder } from './reminders.js';
+import { restoreMemories } from './restore.js';
 
 const TABLES = ['deadlines', 'todos', 'suggestions', 'transactions', 'captures', 'memories', 'decisions', 'feeds'];
 const MAX_ROWS = { deadlines: 2000, todos: 2000, transactions: 20000, memories: 3000, decisions: 1000 };
@@ -355,8 +356,6 @@ function setHour(db, uid, hour) {
   const now = new Date(Date.now() + IST_OFFSET).toISOString();
   return db.prepare('UPDATE users SET remind_hour = ?1, reminded_day = CASE WHEN ?1 <= ?2 THEN ?3 ELSE NULL END WHERE id = ?4').bind(hour, Number(now.slice(11, 13)), now.slice(0, 10), uid).run();
 }
-/** A time as the app saves it, like 2026-12-29T15:05:28.000Z, or null when there is none. */
-const when = (v) => (v == null ? null : typeof v === 'string' && !isNaN(Date.parse(v)) ? v : bad('A date in the file is not valid.'));
 
 /** How each kind of data is checked when a copy is put back, and which columns show that it is already there. */
 const RESTORE = {
@@ -365,14 +364,14 @@ const RESTORE = {
     row: (r) => ({ title: str(r.title, 200) || bad('A to-do in the file has no name.'), starred: r.starred ? 1 : 0, done_at: when(r.done_at), created_at: when(r.created_at) ?? bad('A to-do in the file has no date.') }),
   },
   deadlines: {
-        same: ['title', 'created_at', 'due_day', 'due_time'], // a calendar can bring several with one name at the same moment
+    same: ['title', 'created_at', 'due_day', 'due_time'], // a calendar can bring several with one name at the same moment
     row: (r) => {
       const [title, due_day, due_time, notes, repeats] = deadlineFields(r);
       return { title, due_day, due_time, notes, repeats, link: str(r.link, 2000) || null, done_at: when(r.done_at), created_at: when(r.created_at) ?? bad('A deadline in the file has no date.') };
     },
   },
   transactions: {
-    same: ['at', 'amount', 'direction'],
+    same: ['at', 'amount', 'direction', 'day'], // the day lets the database use its index
     row: (r) => {
       const [amount, direction, payee, category, note, day] = txFields(r);
       return { amount, direction, payee, category, note, day, at: when(r.at) ?? bad('A payment in the file has no time.'), source: str(r.source, 20) || 'manual', ref: str(r.ref, 200) || null };
@@ -391,22 +390,23 @@ const RESTORE = {
 /** Puts back rows from a downloaded copy. Only adds: a row that is already there is skipped, and every row gets a new id. */
 async function restore(request, db, uid) {
   const { table, rows, check } = await body(request);
-  const kind = Object.hasOwn(RESTORE, table) ? RESTORE[table] : bad('This kind of data cannot be put back yet.');
   if (!Array.isArray(rows) || rows.length > 100) bad('Send up to 100 things at a time.');
+  if (table === 'memories') return restoreMemories(db, uid, rows, check, MAX_ROWS.memories);
+  const kind = Object.hasOwn(RESTORE, table) ? RESTORE[table] : bad('This kind of data cannot be put back.');
   // Check every row first, so that a damaged file changes nothing.
   const checked = rows.map((r) => kind.row(r && typeof r === 'object' ? r : {}));
-   const { n: have } = await db.prepare(`SELECT COUNT(*) n FROM ${table} WHERE user_id = ?`).bind(uid).first(), room = Math.max(0, MAX_ROWS[table] - have);
+  const { n: have } = await db.prepare(`SELECT COUNT(*) n FROM ${table} WHERE user_id = ?`).bind(uid).first(), room = Math.max(0, MAX_ROWS[table] - have);
   if (!checked.length) return json(check ? { new: 0, room } : { added: 0 });
   if (!check && !room) bad('This list is full. Delete something first.');
   const results = await db.batch(checked.map((r) => {
     const cols = Object.keys(r), me = cols.length + 1;
-        const missing = `NOT EXISTS (SELECT 1 FROM ${table} WHERE user_id = ?${me} AND ${kind.same.map((c) => `${c} IS ?${cols.indexOf(c) + 1}`).join(' AND ')})`;
+    const missing = `NOT EXISTS (SELECT 1 FROM ${table} WHERE user_id = ?${me} AND ${kind.same.map((c) => `${c} IS ?${cols.indexOf(c) + 1}`).join(' AND ')})`;
     // With check, only count what would be added.
     return db.prepare(check ? `SELECT ${missing} AS new` : `INSERT OR IGNORE INTO ${table} (${cols.join(', ')}, user_id) SELECT ${cols.map((_, i) => '?' + (i + 1)).join(', ')}, ?${me} WHERE ${missing}`)
       .bind(...Object.values(r), uid);
   }));
   const n = results.reduce((sum, r) => sum + (check ? r.results[0].new : r.meta.changes), 0);
-   return json(check ? { new: n, room } : { added: n });
+  return json(check ? { new: n, room } : { added: n });
 }
 
 async function exportData(db, uid) {

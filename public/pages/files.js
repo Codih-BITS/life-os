@@ -90,7 +90,7 @@ async function saveDocument({ title, text, unit, parts }, tags, progress) {
 }
 
 /** Tries again when the connection drops or the server is busy. */
-async function insist(send) {
+export async function insist(send) {
   for (let wait = 1000; ; wait *= 2) {
     try { return await send(); } catch (e) {
       if (e.status >= 400 && e.status < 429) throw e;

@@ -7,7 +7,8 @@ import { clean } from './page.js';
 import { parseDeadlineEmail } from './parse.js';
 
 const MODEL = '@cf/google/gemma-4-26b-a4b-it'; // free, and it read every word on 9 of 10 test pictures
-const ROOM = 500, A_DAY = 100, PIECE = 80000, TRIES = 3;
+export const ROOM = 500;
+const A_DAY = 100, PIECE = 80000, TRIES = 3;
 const FULL = 400e6; // bytes: the free plan ends at 500 MB, and everything else needs room too
 const TYPES = { UklGR: 'image/webp', '/9j/': 'image/jpeg' };
 const typeOf = (data) => Object.entries(TYPES).find(([start]) => data.startsWith(start))?.[1];

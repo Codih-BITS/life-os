@@ -13,6 +13,9 @@ export async function body(request) {
 }
 export const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
+/** A time as the app saves it, like 2026-12-29T15:05:28.000Z, or null when there is none. */
+export const when = (v) => (v == null ? null : typeof v === 'string' && !isNaN(Date.parse(v)) ? v : bad('A date in the file is not valid.'));
+
 export async function limit(env, key) {
   const { success } = await env.LIMITER.limit({ key });
   if (!success) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
