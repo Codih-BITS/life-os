@@ -18,10 +18,20 @@ export async function readPicture(file) {
       full = await draw(picture, height, size, quality);
       if (full.size <= ENOUGH) break;
     }
-    // The lists show the top of a tall one.
-    const wide = Math.min(SMALL, width), part = Math.min(height, width * 1.4), small = await draw(picture, part, [wide, Math.max(1, Math.round(wide * part / width))], .72);
-    return { width: size[0], height: size[1], full: await inBase64(full), small: await inBase64(small) };
+    return { width: size[0], height: size[1], full: await inBase64(full), small: await smallOf(picture) };
   } finally { picture.close(); }
+}
+
+/** The one for the lists, which shows the top of a tall one. */
+async function smallOf(picture) {
+  const { width, height } = picture, wide = Math.min(SMALL, width), part = Math.min(height, width * 1.4);
+  return inBase64(await draw(picture, part, [wide, Math.max(1, Math.round(wide * part / width))], .72));
+}
+
+/** The same for a picture from a downloaded copy, which is small enough already and stays exactly as it is. */
+export async function keptPicture(file) {
+  const picture = await createImageBitmap(file).catch(() => { throw new Error('A picture in this copy is damaged.'); });
+  try { return { full: await inBase64(file), small: await smallOf(picture) }; } finally { picture.close(); }
 }
 
 /** The top `part` of the picture, drawn at another size. */
