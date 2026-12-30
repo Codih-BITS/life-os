@@ -2,8 +2,8 @@
 import { asWords } from '../public/shared/text.js';
 import { bad, body, HttpError, json, str } from './http.js';
 
-const UNITS = ['page', 'slide', 'part'];
-const ROOM = 2500; // parts for each person. Every search compares all of them, and the free plan allows little computing.
+export const UNITS = ['page', 'slide', 'part'];
+export const ROOM = 2500; // parts for each person. Every search compares all of them, and the free plan allows little computing.
 
 /** A table of contents or an index names every subject but explains none. The words of one count for less when searching: the mark at the start says so. */
 export function searchable(text) {
